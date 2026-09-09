@@ -16,16 +16,7 @@ let slice = lam seq. lam beg. lam mend.
 let applyPRows = lam p:Mat Float. lam m:Mat Float.
   matMulExn m (matTranspose p)
 
-recursive let sumLog = lam arr:ExtArr Float. lam i:Int. lam m:Int. lam acc:Float.
-  if eqi i m then acc
-  else sumLog arr (addi i 1) m (addf acc (log (externalExtArrGet arr i)))
-end
 
-let total_loglikes = lam nodeMsg:Mat Float.
-  let s = nodeMsg.n in
-  let vec = matMake extArrKindFloat64 s 1 0.25 in
-  let col = matMulExn nodeMsg vec in
-  sumLog col.arr 0 col.m 0.0
 
 let propagate = lam q. lam t. lam msg.
   let p = matTranspose (matExpExn (matScale t q)) in
@@ -43,7 +34,16 @@ let log1mexp = lam x. if ltf x 1e-6 then log x else log (subf 1. (exp (negf x)))
 let log1p = lam u. log (addf 1. u)
 let logProposeFun = lam beta. lam seqLenF. lam c.
     let x = mulf (divf 4. 3.) (divf c seqLenF) in -- x = 4c/(3L)
-    let termDiff = mulf (mulf c beta) (log1mexp x) in
+    -- c = 0 means two identical sequences, which occur in the larger Lakner
+    -- sets (data59_1824 has two such pairs, data64_1008 one). Then x = 0 and
+    -- log1mexp x is log 0 = -inf, so `c * -inf` is NaN under IEEE; the NaN
+    -- reaches logSumExp in pairCalcP and leaves categoricalSample with an
+    -- all-NaN vector, which fails as Owl_exception.NOT_FOUND at the first
+    -- proposal. The limit of c*log(1-e^{-4c/3L}) as c -> 0 is 0, so take it
+    -- directly. This branch fires only where the expression was NaN, so every
+    -- finite result is bit-for-bit unchanged.
+    let termDiff = if eqf c 0. then 0.
+                   else mulf (mulf c beta) (log1mexp x) in
     let termSame = mulf (mulf (subf seqLenF c) beta) (log1p (mulf 3. (exp (negf x)))) in
     (addf termDiff termSame)
 
@@ -92,11 +92,14 @@ let starCluster =
 
     let subtreeMsg = matElemMulExn leftPost rightPost in
 
+    -- `stripMsg` drops each child's partial likelihoods as it leaves the
+    -- component list: `bushMsg` / `total_loglikes` only ever read the current
+    -- components, never a subtree that has already been merged in.
     let newNode = Node {
       age = age,
       msg = subtreeMsg,
-      left = leftChild,
-      right = rightChild,
+      left = stripMsg leftChild,
+      right = stripMsg rightChild,
       lastWeight = 0.0
     } in
     let minIdx = mini idxPair.0 idxPair.1 in

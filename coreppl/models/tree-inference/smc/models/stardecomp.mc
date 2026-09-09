@@ -22,16 +22,7 @@ let iid = lam f. lam p. lam n.
 let applyPRows = lam p:Mat Float. lam m:Mat Float.
   matMulExn m (matTranspose p)
 
-recursive let sumLog = lam arr:ExtArr Float. lam i:Int. lam m:Int. lam acc:Float.
-  if eqi i m then acc
-  else sumLog arr (addi i 1) m (addf acc (log (externalExtArrGet arr i)))
-end
 
-let total_loglikes = lam nodeMsg:Mat Float.
-  let s = nodeMsg.n in
-  let vec = matMake extArrKindFloat64 s 1 0.25 in
-  let col = matMulExn nodeMsg vec in
-  sumLog col.arr 0 col.m 0.0
 
 let propagate = lam q. lam t. lam msg.
   let p = matTranspose (matExpExn (matScale t q)) in
@@ -69,11 +60,14 @@ let starCluster = lam q. lam epsilon. lam components. lam oldBushLogLike. lam n.
 
     let subtreeMsg = matElemMulExn leftPost rightPost in
 
+    -- `stripMsg` drops each child's partial likelihoods as it leaves the
+    -- component list: `bushMsg` / `total_loglikes` only ever read the current
+    -- components, never a subtree that has already been merged in.
     let newNode = Node {
       age = age,
       msg = subtreeMsg,
-      left = leftChild,
-      right = rightChild,
+      left = stripMsg leftChild,
+      right = stripMsg rightChild,
       lastWeight = 0.0
     } in
     let minIdx = mini pairs.0 pairs.1 in

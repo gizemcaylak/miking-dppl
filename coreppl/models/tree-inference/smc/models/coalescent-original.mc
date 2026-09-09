@@ -22,21 +22,6 @@ let iid = lam f. lam p. lam n.
 let applyPRows = lam p:Mat Float. lam m:Mat Float.
   matMulExn m (matTranspose p)
 
--- sum_i log(col[i,0])
-recursive let sumLog = lam arr:ExtArr Float. lam i:Int. lam m:Int. lam acc:Float.
-  if eqi i m then acc
-  else sumLog arr (addi i 1) m (addf acc (log (externalExtArrGet arr i)))
-end
--- Compute log P(Y(X_i) | t_i) by marginalizing over root states
--- with a flat stationary distribution (0.25 per state for 4 nucleotides).
--- This corresponds to the likelihood L_{Y(X_i)}(t_i) in Equation (6)
--- of the paper's natural forest extension.
-let total_loglikes = lam nodeMsg:Mat Float.
-  let s = nodeMsg.n in
-  let vec = matMake extArrKindFloat64 s 1 0.25 in
-  let col = matMulExn nodeMsg vec in
-  -- col is m×1 row-major, so element (i,0) is at index i in col.arr
-  sumLog col.arr 0 col.m 0.0
 
 recursive
 let cluster = lam q. lam trees. lam maxAge. lam seqLen. lam n.
@@ -55,14 +40,20 @@ let cluster = lam q. lam trees. lam maxAge. lam seqLen. lam n.
   let lw_left  = total_loglikes (getMsg leftChild) in
   let lw_right = total_loglikes (getMsg rightChild) in
   let lw_node  = total_loglikes node_msg in 
+  -- Build the new forest BEFORE the resample checkpoint. Under `cps=partial`
+  -- the continuation captures only the variables still free after `resample`,
+  -- so doing this first lets `trees` and both children die here rather than
+  -- survive the checkpoint. `stripMsg` drops each child's partial-likelihood
+  -- matrix as it leaves the forest: from here on only forest roots are ever
+  -- read for their messages.
+  let parent = Node {age=age, msg = node_msg,left = stripMsg leftChild, right = stripMsg rightChild, lastWeight=0.0} in
+  let min = mini pairs.0 pairs.1 in
+  let max = maxi pairs.0 pairs.1 in
+  let new_trees = join ([slice trees 0 min, slice trees (addi min 1) max, slice trees (addi max 1) n, [parent]]) in
   weight (negf lw_left);
   weight (negf lw_right);
   weight lw_node;
   resample;
-  let parent = Node {age=age, msg = node_msg,left = leftChild, right = rightChild, lastWeight=0.0} in
-  let min = mini pairs.0 pairs.1 in
-  let max = maxi pairs.0 pairs.1 in
-  let new_trees = join ([slice trees 0 min, slice trees (addi min 1) max, slice trees (addi max 1) n, [parent]]) in
   cluster q new_trees age seqLen (subi n 1)
 end
 

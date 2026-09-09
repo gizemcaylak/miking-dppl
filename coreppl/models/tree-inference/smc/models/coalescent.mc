@@ -22,19 +22,7 @@ let iid = lam f. lam p. lam n.
 let applyPRows = lam p:Mat Float. lam m:Mat Float.
   matMulExn m (matTranspose p)
 
--- sum_i log(col[i,0])
-recursive let sumLog = lam arr:ExtArr Float. lam i:Int. lam m:Int. lam acc:Float.
-  if eqi i m then acc
-  else sumLog arr (addi i 1) m (addf acc (log (externalExtArrGet arr i)))
-end
 
-let totalw = lam nodeMsg:Mat Float. lam n:Int.
-  let s = nodeMsg.n in
-  let w = if gti n 2 then 1.0 else divf 1.0 (int2float s) in
-  let vec = matMake extArrKindFloat64 s 1 w in
-  let col = matMulExn nodeMsg vec in
-  -- col is m×1 row-major, so element (i,0) sits at index i in col.arr
-  sumLog col.arr 0 col.m 0.0
 
 
 recursive
@@ -52,12 +40,18 @@ let cluster = lam q. lam trees. lam maxAge. lam seqLen. lam n.
   let rightPost = matMulExn (getMsg rightChild) (get ps 1) in   
   let node_msg = matElemMulExn leftPost rightPost in  
   let lastW = totalw node_msg n in
-  weight lastW;
-  resample;
-  let parent = Node {age=age, msg = node_msg,left = leftChild, right = rightChild, lastWeight=lastW} in
+  -- Build the new forest BEFORE the resample checkpoint. Under `cps=partial`
+  -- the continuation captures only the variables still free after `resample`,
+  -- so doing this first lets `trees` and both children die here rather than
+  -- survive the checkpoint. `stripMsg` drops each child's partial-likelihood
+  -- matrix as it leaves the forest: from here on only forest roots are ever
+  -- read for their messages.
+  let parent = Node {age=age, msg = node_msg,left = stripMsg leftChild, right = stripMsg rightChild, lastWeight=lastW} in
   let min = mini pairs.0 pairs.1 in
   let max = maxi pairs.0 pairs.1 in
   let new_trees = join ([slice trees 0 min, slice trees (addi min 1) max, slice trees (addi max 1) n, [parent]]) in
+  weight lastW;
+  resample;
   cluster q new_trees age seqLen (subi n 1)
 end
 

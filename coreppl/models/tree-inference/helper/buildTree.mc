@@ -5,6 +5,27 @@ con Node : {age: Float, msg: Mat Float, left: Tree, right: Tree, lastWeight:Floa
 let getAge = lam n. match n with Node r then r.age else match n with Leaf r then r.age else never
 let getMsg = lam n. match n with Leaf r then r.msg else match n with Node r then r.msg else never
 
+-- Placeholder message for nodes that have been merged out of the forest and
+-- whose partial likelihoods will never be read again. A single shared 0x4
+-- bigarray, so a node that no longer needs its message costs a record instead
+-- of seqLen*4 floats. matMakeUninit routes to externalExtArrMakeUninit and is
+-- CFA-safe under `--cps partial` (unlike the stdlib `arrCreate`, whose empty
+-- branch uses unsafeCoerce -- see arrCreateF below).
+let noMsg : Mat Float = matMakeUninit extArrKindFloat64 0 4
+
+-- Drop the message of a tree that is leaving the forest. Every `getMsg` in
+-- the SMC models reads either a current forest root or a node just built from
+-- current roots, so a merged-away subtree's message is dead. `lastWeight` is
+-- carried through: coalescent.mc and coalescent-dist.mc read it back off
+-- child nodes. Leaves are returned unchanged -- their messages are built once
+-- by buildForest, outside `infer`, and shared by every particle, so
+-- rebuilding one would allocate rather than save.
+let stripMsg = lam t.
+  match t with Node r then
+    Node {age = r.age, msg = noMsg, left = r.left, right = r.right,
+          lastWeight = r.lastWeight}
+  else t
+
 let getLeafMessage = lam seq:Int.
   if eqi seq 0 then (1.0, 0.0, 0.0, 0.0)
   else if eqi seq 1 then (0.0, 1.0, 0.0, 0.0)
@@ -111,6 +132,28 @@ let triToFlatSymArr = lam dTri:[[Float]].
 	)
 
 
+-- Log-likelihood of a node message, marginalising over root states with a flat
+-- stationary distribution. Was duplicated verbatim in seven model files, along
+-- with the `sumLog` recursion it used; the recursion is now a single external
+-- (extArrSumLogFloat64), which avoids a per-site FFI call and boxed float.
+let total_loglikes = lam nodeMsg:Mat Float.
+  let s = nodeMsg.n in
+  let vec = matMake extArrKindFloat64 s 1 0.25 in
+  let col = matMulExn nodeMsg vec in
+  -- col is m x 1 row-major, so element (i,0) is at index i in col.arr
+  extArrSumLogFloat64 col.arr col.m
+
+-- As total_loglikes, but the root marginal is flat only once the forest has
+-- collapsed to a single tree (n <= 2). Used by the "last-weight" telescoping
+-- models. Was duplicated in coalescent.mc and coalescent-dist.mc.
+let totalw = lam nodeMsg:Mat Float. lam n:Int.
+  let s = nodeMsg.n in
+  let w = if gti n 2 then 1.0 else divf 1.0 (int2float s) in
+  let vec = matMake extArrKindFloat64 s 1 w in
+  let col = matMulExn nodeMsg vec in
+  extArrSumLogFloat64 col.arr col.m
+
+
 mexpr
 
 let dGet = lam d:Arr Float. lam n:Int. lam i:Int. lam j:Int. arrGetExn d (idx2 n i j) in
@@ -203,4 +246,3 @@ utest
   utest dGet a n 1 1 with 0.0 in
   utest dGet a n 2 2 with 0.0 in
   () with () in ()
-
