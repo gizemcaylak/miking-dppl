@@ -34,6 +34,13 @@ TEMPLATES = os.path.join(REPO, 'tools', 'templates')
 EXPERIMENTS = os.path.join(REPO, 'experiments')
 
 PLACEHOLDER = '{{DATA_INCLUDES}}'
+SITE_COUNTS = '{{SITE_COUNTS}}'
+
+# A site-compressed dataset carries `siteCounts` in its own .mc file; an
+# uncompressed one has none, so the driver defines the all-ones vector that
+# makes the weighted and unweighted forms coincide.
+UNCOMPRESSED_COUNTS = 'let siteCounts : [Int] = create seqLength (lam. 1) in'
+COMPRESSED_COUNTS = '-- siteCounts comes from the site-compressed data file above.'
 
 
 def load_manifests():
@@ -53,7 +60,9 @@ def render(model, dataset):
     includes = ['include "../../data/%s"' % dataset['data_mc']]
     if model.get('needs_distance'):
         includes.append('include "../../data/%s"' % dataset['distance_mc'])
-    return tmpl.replace(PLACEHOLDER, '\n'.join(includes))
+    src = tmpl.replace(PLACEHOLDER, '\n'.join(includes))
+    return src.replace(SITE_COUNTS, COMPRESSED_COUNTS if dataset.get('compressed')
+                       else UNCOMPRESSED_COUNTS)
 
 
 def in_scope(model, dataset):

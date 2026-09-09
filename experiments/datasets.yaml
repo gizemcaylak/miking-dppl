@@ -182,3 +182,138 @@ datasets:
     tier: 64
     note: Lakner benchmark
     reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+# --- Site-pattern compressed variants -------------------------------------
+# Same alignments as the entries above, with duplicate columns collapsed and
+# their multiplicities in `siteCounts`. The likelihood is identical by
+# construction (a weighted sum over distinct patterns is the same sum), so
+# these exist purely to cut the per-merge O(L) work. Only the lookahead model
+# reads siteCounts, so only it is generated for them.
+
+  - name: data27_1949_pat
+    data_mc: lakner/data27_1949_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data27-1949.nex
+    mrbayes_stem: data27_1949  # same alignment as data27_1949; shares its reference
+    ntax: 27
+    nchar: 934  # distinct patterns; the alignment is still 1949 columns
+    treeagepr: "gamma(2.6,0.509902)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 27
+    note: data27_1949, site-pattern compressed (934/1949 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data29_2520_pat
+    data_mc: lakner/data29_2520_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data29-2520.nex
+    mrbayes_stem: data29_2520  # same alignment as data29_2520; shares its reference
+    ntax: 29
+    nchar: 1246  # distinct patterns; the alignment is still 2520 columns
+    treeagepr: "gamma(2.8,0.5291503)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 29
+    note: data29_2520, site-pattern compressed (1246/2520 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data36_1812_pat
+    data_mc: lakner/data36_1812_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data36-1812.nex
+    mrbayes_stem: data36_1812  # same alignment as data36_1812; shares its reference
+    ntax: 36
+    nchar: 1020  # distinct patterns; the alignment is still 1812 columns
+    treeagepr: "gamma(3.5,0.591608)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 36
+    note: data36_1812, site-pattern compressed (1020/1812 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data41_1137_pat
+    data_mc: lakner/data41_1137_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data41-1137.nex
+    mrbayes_stem: data41_1137  # same alignment as data41_1137; shares its reference
+    ntax: 41
+    nchar: 768  # distinct patterns; the alignment is still 1137 columns
+    treeagepr: "gamma(4,0.6324555)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 41
+    note: data41_1137, site-pattern compressed (768/1137 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data50_1133_pat
+    data_mc: lakner/data50_1133_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data50-1133.nex
+    mrbayes_stem: data50_1133  # same alignment as data50_1133; shares its reference
+    ntax: 50
+    nchar: 489  # distinct patterns; the alignment is still 1133 columns
+    treeagepr: "gamma(4.9,0.7)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 50
+    note: data50_1133, site-pattern compressed (489/1133 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data50_378_pat
+    data_mc: lakner/data50_378_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data50-378.nex
+    mrbayes_stem: data50_378  # same alignment as data50_378; shares its reference
+    ntax: 50
+    nchar: 256  # distinct patterns; the alignment is still 378 columns
+    treeagepr: "gamma(4.9,0.7)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 50
+    note: data50_378, site-pattern compressed (256/378 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data59_1824_pat
+    data_mc: lakner/data59_1824_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data59-1824.nex
+    mrbayes_stem: data59_1824  # same alignment as data59_1824; shares its reference
+    ntax: 59
+    nchar: 1037  # distinct patterns; the alignment is still 1824 columns
+    treeagepr: "gamma(5.8,0.7615773)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 59
+    note: data59_1824, site-pattern compressed (1037/1824 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data64_1008_pat
+    data_mc: lakner/data64_1008_pat.mc
+    distance_mc: null
+    compressed: true
+    source_nex: Lakner/data64-1008.nex
+    mrbayes_stem: data64_1008  # same alignment as data64_1008; shares its reference
+    ntax: 64
+    nchar: 406  # distinct patterns; the alignment is still 1008 columns
+    treeagepr: "gamma(6.3,0.7937254)"
+    legacy: false
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 64
+    note: data64_1008, site-pattern compressed (406/1008 columns)
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}

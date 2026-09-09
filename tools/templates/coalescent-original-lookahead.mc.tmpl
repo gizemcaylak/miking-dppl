@@ -12,28 +12,42 @@ let q = [negf 1., divf 1. 3., divf 1. 3., divf 1. 3.,
  divf 1. 3., divf 1. 3., divf 1. 3., negf 1.] in
 let q:Mat Float = matFromArrExn 4 4 (extArrOfSeq extArrKindFloat64 q) in
 let trees:[Tree] = buildForest data [] 0 (length data) seqLength in
-let initWeight = foldl (lam acc. lam l. foldl (lam acc. lam s. if eqi s 4 then acc else addf acc (log 0.25)) acc l) 0. data in
+
+-- How many real alignment columns each column of `data` stands for: all ones
+-- for an uncompressed alignment, the pattern multiplicities for a site-
+-- compressed one. Every per-site quantity below (initWeight, the leaf totals,
+-- the merge kernel's log-likelihood, the Hamming distances) is weighted by it,
+-- which is exactly what makes the compressed and uncompressed forms of a
+-- dataset describe the same alignment. 1.0 *. x is exact in IEEE, so on
+-- uncompressed data carrying the weights changes no bit of the result.
+{{SITE_COUNTS}}
+let siteWeightsF : [Float] = map int2float siteCounts in
+let siteWeights : ExtArr Float = extArrOfSeq extArrKindFloat64 siteWeightsF in
+
+let initWeight =
+  foldl (lam acc. lam l.
+    foldli (lam acc. lam j. lam s.
+      if eqi s 4 then acc
+      else addf acc (mulf (get siteWeightsF j) (log 0.25))) acc l)
+    0. data in
 -- Leaf total_loglikes, indexed by Leaf.id. Constant for the whole program (leaf
 -- messages are built once by buildForest and shared by every particle), so this
 -- is computed here, outside `infer`, and read back by nodeTotal.
-let leafTotals : [Float] = map (lam t. total_loglikes (getMsg t)) trees in
--- Per-site weights for the fused merge kernel: one per alignment column. All
--- ones for an uncompressed alignment (1.0 *. x is exact, so this costs nothing
--- numerically); pattern counts go here if site compression is enabled.
-let siteWeights : ExtArr Float =
-  extArrOfSeq extArrKindFloat64 (create seqLength (lam. 1.0)) in
+let leafTotals : [Float] = map (lam t. total_loglikes_w (getMsg t) siteWeightsF) trees in
 
 -- Leaf Hamming (proportion-differing) matrix, flattened nl x nl; used only
 -- by the distance-guided predictor (sel = 1).
 let nl = length data in
 let siteIdx = create seqLength (lam i. i) in
+-- Weighted by siteCounts so a compressed alignment gives the same proportion.
 let pdist = lam s1. lam s2.
   match foldl
     (lam acc. lam i.
       let x = get s1 i in
       let y = get s2 i in
+      let c = get siteCounts i in
       if or (eqi x 4) (eqi y 4) then acc
-      else (addi acc.0 (if eqi x y then 0 else 1), addi acc.1 1))
+      else (addi acc.0 (if eqi x y then 0 else c), addi acc.1 c))
     (0, 0) siteIdx
   with (nDiff, nTot) in
   divf (int2float nDiff) (int2float (maxi nTot 1)) in

@@ -19,7 +19,7 @@ import math
 import os
 import re
 import sys
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TREEINF = os.path.join(REPO, 'coreppl', 'models', 'tree-inference')
@@ -146,6 +146,37 @@ def hamming_counts(rows):
     return tri
 
 
+def site_patterns(rows):
+    """Distinct alignment columns and their multiplicities, first-seen order.
+
+    The likelihood is a sum over columns, so identical columns can be computed
+    once and weighted by how often they occur. Returns rows over the distinct
+    columns plus the counts, so `sum(counts) == original seqLength`.
+    """
+    cols = list(zip(*rows))
+    counts = Counter(cols)
+    uniq = list(OrderedDict.fromkeys(cols))
+    patterns = [list(r) for r in zip(*uniq)] if uniq else []
+    return patterns, [counts[c] for c in uniq]
+
+
+def render_pattern_mc(rows, names, title):
+    """Same bindings as an uncompressed dataset, over distinct columns.
+
+    `siteCounts` is what makes it equivalent: a driver weights every per-site
+    quantity by it, so the compressed and uncompressed datasets describe the
+    same alignment.
+    """
+    patterns, counts = site_patterns(rows)
+    parts = [title] if title else []
+    parts.append('let data = [\n')
+    parts.append(',\n'.join('[%s]' % ', '.join(str(v) for v in r) for r in patterns))
+    parts.append('\n]\n')
+    parts.append('let seqLength = %d\n' % len(counts))
+    parts.append('let siteCounts = [%s]' % ', '.join(str(c) for c in counts))
+    return ''.join(parts)
+
+
 def render_data_mc(rows, seq_length, names, title):
     """Shape B, formatted exactly like data/M336_pruned.mc (no trailing newline)."""
     parts = []
@@ -233,9 +264,17 @@ def convert(nex_path, name, outdir, mbdir, write=True):
              '-- Taxa ids (row order): %s\n'
              % (name, os.path.basename(nex_path),
                 ' '.join('%d=%s' % (i, n) for i, n in enumerate(seqs))))
+    ptitle = ('-- %s, site-pattern compressed from %s by tools/nexus2mc.py.\n'
+              '-- Distinct alignment columns only; siteCounts holds how many\n'
+              '-- columns each stands for, and sums to the original %d.\n'
+              '-- Taxa ids (row order): %s\n'
+              % (name, os.path.basename(nex_path), nchar,
+                 ' '.join('%d=%s' % (i, n) for i, n in enumerate(seqs))))
     artifacts = {
         os.path.join(outdir, '%s.mc' % name):
             render_data_mc(rows, nchar, list(seqs), title),
+        os.path.join(outdir, '%s_pat.mc' % name):
+            render_pattern_mc(rows, list(seqs), ptitle),
         os.path.join(outdir, 'distance_%s.mc' % name):
             render_distance_mc(tri),
         os.path.join(mbdir, '%s_ss.nex' % name):
@@ -325,7 +364,10 @@ def main():
             failed.append((nex, exc))
             print('SKIP %s\n     %s' % (os.path.basename(nex), exc))
             continue
-        print('%-16s ntax=%-3d nchar=%-5d' % (name, info['ntax'], info['nchar']))
+        npat = len(site_patterns(info['rows'])[1])
+        print('%-16s ntax=%-3d nchar=%-5d patterns=%-5d (%.0f%%)'
+              % (name, info['ntax'], info['nchar'], npat,
+                 100.0 * npat / info['nchar']))
     if failed:
         print('\n%d file(s) not converted.' % len(failed))
         sys.exit(1)

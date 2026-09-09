@@ -153,6 +153,21 @@ let totalw = lam nodeMsg:Mat Float. lam n:Int.
   let col = matMulExn nodeMsg vec in
   extArrSumLogFloat64 col.arr col.m
 
+-- As total_loglikes, but each site contributes with the multiplicity `sw` gives
+-- it. Site-compressed alignments keep one column per distinct pattern, so every
+-- per-site quantity has to be weighted by how many real columns that pattern
+-- stands for. `sw` is all ones for an uncompressed alignment, and `1.0 *. x` is
+-- exact in IEEE, so this is bit-identical to total_loglikes there (same
+-- left-to-right summation order as extArrSumLogFloat64).
+-- Called once per leaf at startup, never inside `infer`.
+let total_loglikes_w = lam nodeMsg:Mat Float. lam sw:[Float].
+  let s = nodeMsg.n in
+  let vec = matMake extArrKindFloat64 s 1 0.25 in
+  let col = matMulExn nodeMsg vec in
+  foldli (lam acc. lam i. lam w.
+      addf acc (mulf w (log (extArrGetExn col.arr i))))
+    0. sw
+
 
 mexpr
 
@@ -245,4 +260,34 @@ utest
   utest dGet a n 0 0 with 0.0 in
   utest dGet a n 1 1 with 0.0 in
   utest dGet a n 2 2 with 0.0 in
+  () with () in
+
+-- total_loglikes_w: the weighted form must be exactly the unweighted one when
+-- every site stands for itself, and must equal the unweighted value on the
+-- expanded alignment when it does not. This is the whole correctness claim of
+-- site-pattern compression, so it is checked on both sides.
+utest
+  -- Three sites: a resolved A, a resolved C repeated three times, and a fully
+  -- ambiguous column. Row-major L x 4.
+  let msgOf = lam rows.
+    matFromArrExn (length rows) 4
+      (extArrOfSeq extArrKindFloat64 (join rows)) in
+  let sA = [1., 0., 0., 0.] in
+  let sC = [0., 1., 0., 0.] in
+  let sN = [1., 1., 1., 1.] in
+
+  let compressed = msgOf [sA, sC, sN] in
+  let expanded   = msgOf [sA, sC, sC, sC, sN] in
+
+  -- all-ones weights are inert
+  utest total_loglikes_w compressed [1., 1., 1.] with total_loglikes compressed in
+  utest total_loglikes_w expanded [1., 1., 1., 1., 1.] with total_loglikes expanded in
+
+  -- and the multiplicity reproduces the expanded alignment
+  utest total_loglikes_w compressed [1., 3., 1.] with total_loglikes expanded in
+
+  -- values: log 0.25 per resolved site, log 1.0 = 0 for the ambiguous one
+  utest total_loglikes_w compressed [1., 3., 1.]
+    with addf (log 0.25) (mulf 3. (log 0.25)) in
+  utest total_loglikes_w compressed [0., 0., 0.] with 0. in
   () with () in ()
