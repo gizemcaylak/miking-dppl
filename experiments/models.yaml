@@ -1,0 +1,76 @@
+# Templatable benchmark drivers. Each entry renders
+# smc/benchmarks/<name>-<dataset>.mc from tools/templates/<template>.mc.tmpl.
+#
+# scope:
+#   all    -- generated for every dataset with generate: true
+#   legacy -- generated only for datasets marked legacy: true. The prior-only
+#             `sim` models are kept under generator ownership so --check covers
+#             them, but they are not part of the Lakner grid.
+#
+# Files NOT listed here are hand-written one-off experiment drivers (-compare*,
+# -top3, -forests, -wrongorder, -scoretree, -ess*, -distpair-ess,
+# -lookahead-check, -lookahead-dist). The generator never touches them.
+
+models:
+  - name: coalescent
+    template: coalescent
+    needs_distance: false
+    scope: all
+  - name: coalescent-original
+    template: coalescent-original
+    needs_distance: false
+    scope: all
+  - name: coalescent-dist
+    template: coalescent-dist
+    needs_distance: true
+    scope: all
+  - name: coalescent-original-dist
+    template: coalescent-original-dist
+    needs_distance: true
+    scope: all
+  - name: stardecomp
+    template: stardecomp
+    needs_distance: false
+    scope: all
+  - name: stardecomp-dist
+    template: stardecomp-dist
+    needs_distance: true
+    scope: all
+
+  # The paper's headline configuration (sel=1 m=3 lookN=3 beta=1).
+  - name: coalescent-original-lookahead
+    template: coalescent-original-lookahead
+    needs_distance: false
+    scope: all
+    stdin: "K:lookN:beta:sel:m:steps:tl:sp"
+    # Pinned to the distance-guided predictor and nothing else. sel=1 scores
+    # only the m closest pairs by average-linkage clade distance; the sel=0
+    # modes (m=0 full sweep, m>0 random, m<0 hash) are not run on these
+    # datasets. A full sweep would evaluate every C(k,2) pair instead of 3 --
+    # at n=64 that is ~2016 pairs per rollout step rather than 3, which is
+    # unaffordable when lookahead already costs 0.64-0.85 s per particle.
+    # m=3 rather than m=1: the distance-only m=1 predictor goes blind at the
+    # primates trap.
+    lookahead:
+      lookN: 3
+      beta: 1.0
+      sel: 1        # 1 = distance-guided candidate selection
+      m: 3
+    # The predictor library lives in smc/models/coalescent-original-lookahead.mc,
+    # so a change to it does not show up in these drivers at all. Verify such a
+    # change with tools/verify_lookahead.sh, which compares tl/sp/steps output
+    # under a fixed PPL_SEED.
+
+  # Prior-only (Importance, no likelihood weights) -- legacy datasets only.
+  - name: coalescent-sim
+    template: coalescent-sim
+    needs_distance: false
+    scope: legacy
+  - name: coalescent-dist-sim
+    template: coalescent-dist-sim
+    needs_distance: true
+    scope: legacy
+  - name: stardecomp-sim
+    template: stardecomp-sim
+    needs_distance: false
+    scope: legacy

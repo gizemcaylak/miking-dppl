@@ -1,0 +1,184 @@
+# Datasets available to the benchmark generator and runners.
+#
+# generate:  include in the generated (model x dataset) grid
+# legacy:    predates the generator; scope-"legacy" models are built only for these
+# tier:      calibration order, smallest first -- run_grid.py walks tiers in order
+# reference: MrBayes ground truth, filled in by tools/run_mrbayes.py. This
+#            replaces the values hardcoded in the runners (MRBAYES_LOGZ etc).
+#
+# treeagepr encodes a root age of Erlang(n-1, rate 10), matching the
+# `Exponential 10.` increments in the models: gamma((n-1)/10, sqrt(n-1)/10).
+
+datasets:
+  - name: toy
+    data_mc: toydata_pruned.mc
+    distance_mc: distance_toy.mc
+    ntax: 4
+    nchar: 15
+    treeagepr: "gamma(0.3,0.1732051)"
+    legacy: true
+    generate: true
+    tier: 0
+    note: classic n=4 control
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: primates
+    data_mc: primates_pruned.mc
+    distance_mc: distance_primates.mc
+    ntax: 12
+    nchar: 898
+    treeagepr: "gamma(1.1,0.3316625)"
+    legacy: true
+    generate: true
+    tier: 0
+    note: step-8 delayed-payoff trap
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: M336
+    data_mc: M336_pruned.mc
+    distance_mc: distance_M336.mc
+    source_nex: Lakner/data27-1949.nex
+    mrbayes_stem: data27_1949  # same matrix; shares the data27_1949 reference
+    ntax: 27
+    nchar: 1949
+    treeagepr: "gamma(2.6,0.509902)"
+    legacy: true
+    generate: true
+    tier: 0
+    note: same matrix as lakner/data27_1949
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: mytoy
+    data_mc: myopic_toy.mc
+    distance_mc: null
+    ntax: 6
+    nchar: 600
+    treeagepr: "gamma(0.5,0.2236068)"
+    legacy: true
+    generate: true
+    only_models: [coalescent-original-lookahead]
+    tier: 0
+    mrbayes_stem: myopic_toy
+    note: n=6 age-window myopia trap; only a lookahead driver exists
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: toy4
+    data_mc: toy4.mc
+    distance_mc: null
+    ntax: 4
+    nchar: 15
+    treeagepr: "gamma(0.3,0.1732051)"
+    legacy: true
+    generate: false
+    exclude_models: [coalescent-original-lookahead]
+    tier: 0
+    note: >-
+      n=4 unbiasedness control. Its lookahead driver predates the sel=1
+      distance-guided path (no cladeDist, different predictW signature), so it
+      is a different model and stays hand-written.
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data27_1949
+    data_mc: lakner/data27_1949.mc
+    distance_mc: lakner/distance_data27_1949.mc
+    source_nex: Lakner/data27-1949.nex
+    mrbayes_stem: data27_1949  # same matrix; shares the data27_1949 reference
+    ntax: 27
+    nchar: 1949
+    treeagepr: "gamma(2.6,0.509902)"
+    legacy: false
+    generate: true
+    tier: 27
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data29_2520
+    data_mc: lakner/data29_2520.mc
+    distance_mc: lakner/distance_data29_2520.mc
+    source_nex: Lakner/data29-2520.nex
+    ntax: 29
+    nchar: 2520
+    treeagepr: "gamma(2.8,0.5291503)"
+    legacy: false
+    generate: true
+    tier: 29
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data36_1812
+    data_mc: lakner/data36_1812.mc
+    distance_mc: lakner/distance_data36_1812.mc
+    source_nex: Lakner/data36-1812.nex
+    ntax: 36
+    nchar: 1812
+    treeagepr: "gamma(3.5,0.591608)"
+    legacy: false
+    generate: true
+    tier: 36
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data41_1137
+    data_mc: lakner/data41_1137.mc
+    distance_mc: lakner/distance_data41_1137.mc
+    source_nex: Lakner/data41-1137.nex
+    ntax: 41
+    nchar: 1137
+    treeagepr: "gamma(4,0.6324555)"
+    legacy: false
+    generate: true
+    tier: 41
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data50_378
+    data_mc: lakner/data50_378.mc
+    distance_mc: lakner/distance_data50_378.mc
+    source_nex: Lakner/data50-378.nex
+    ntax: 50
+    nchar: 378
+    treeagepr: "gamma(4.9,0.7)"
+    legacy: false
+    generate: true
+    tier: 50
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data50_1133
+    data_mc: lakner/data50_1133.mc
+    distance_mc: lakner/distance_data50_1133.mc
+    source_nex: Lakner/data50-1133.nex
+    ntax: 50
+    nchar: 1133
+    treeagepr: "gamma(4.9,0.7)"
+    legacy: false
+    generate: true
+    tier: 50
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data59_1824
+    data_mc: lakner/data59_1824.mc
+    distance_mc: lakner/distance_data59_1824.mc
+    source_nex: Lakner/data59-1824.nex
+    ntax: 59
+    nchar: 1824
+    treeagepr: "gamma(5.8,0.7615773)"
+    legacy: false
+    generate: true
+    tier: 59
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
+
+  - name: data64_1008
+    data_mc: lakner/data64_1008.mc
+    distance_mc: lakner/distance_data64_1008.mc
+    source_nex: Lakner/data64-1008.nex
+    ntax: 64
+    nchar: 1008
+    treeagepr: "gamma(6.3,0.7937254)"
+    legacy: false
+    generate: true
+    tier: 64
+    note: Lakner benchmark
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}
