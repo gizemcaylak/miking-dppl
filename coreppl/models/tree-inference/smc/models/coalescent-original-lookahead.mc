@@ -66,9 +66,14 @@ let fmin = lam a. lam b. if ltf a b then a else b
 -- what used to be two matrix products, an elementwise multiply, a matrix-vector
 -- product and a log reduction into one pass, so this allocates a single L x 4
 -- matrix instead of five.
-let mergeEval = lam q. lam sw. lam a. lam b. lam age. lam ta. lam tb.
-  let ea = matExpExn (matScale (subf age (getAge a)) q) in
-  let eb = matExpExn (matScale (subf age (getAge b)) q) in
+-- `pm` is the transition-matrix function for the model's rate matrix, built
+-- once by transitionFun: the JC69 closed form on these datasets, Owl's expm
+-- otherwise. It used to be `matExpExn (matScale t q)` inline here, which put
+-- two Owl expm calls -- scaling-and-squaring, several 4x4 allocations each --
+-- in the innermost loop.
+let mergeEval = lam pm. lam sw. lam a. lam b. lam age. lam ta. lam tb.
+  let ea = pm (subf age (getAge a)) in
+  let eb = pm (subf age (getAge b)) in
   match matMsgMergeLogLike (getMsg a) (getMsg b) ea eb sw with (tm, msg) in
   let s = subf tm (addf ta tb) in
   (msg, s, tm)
@@ -158,7 +163,7 @@ let closestPairs = lam dm. lam nl. lam ids. lam k. lam keep.
   map (lam t. (t.1, t.2)) (loop 0 1 [])
 
 -- Best (score, i, j, age, msg) for one candidate pair over the age grid.
-let evalPairBest = lam q. lam sw. lam lt. lam trees. lam maxAge. lam p.
+let evalPairBest = lam pm. lam sw. lam lt. lam trees. lam maxAge. lam p.
   match p with (i, j) in
   let a = get trees i in
   let b = get trees j in
@@ -166,18 +171,18 @@ let evalPairBest = lam q. lam sw. lam lt. lam trees. lam maxAge. lam p.
   let ta = nodeTotal lt a in
   let tb = nodeTotal lt b in
   let age0 = addf maxAge (head lookDeltas) in
-  match mergeEval q sw a b age0 ta tb with (m0, s0, t0) in
+  match mergeEval pm sw a b age0 ta tb with (m0, s0, t0) in
   foldl
     (lam acc. lam d.
       let age = addf maxAge d in
-      match mergeEval q sw a b age ta tb with (m, s, t) in
+      match mergeEval pm sw a b age ta tb with (m, s, t) in
       if gtf s acc.0 then (s, i, j, age, m, t) else acc)
     (s0, i, j, age0, m0, t0)
     (tail lookDeltas)
 
 -- Greedy deterministic rollout: accumulated best incremental log-weight over
 -- up to `depth` further merges from the given forest.
-recursive let predictW = lam q. lam sw. lam lt. lam dm. lam nl. lam trees. lam ids.
+recursive let predictW = lam pm. lam sw. lam lt. lam dm. lam nl. lam trees. lam ids.
   lam maxAge. lam depth. lam sel. lam m. lam acc.
   if eqi depth 0 then acc else
   let k = length trees in
@@ -196,10 +201,10 @@ recursive let predictW = lam q. lam sw. lam lt. lam dm. lam nl. lam trees. lam i
     else
       let everyPair = pairIdxs k in
       create mm (lam j. get everyPair (hashIdx maxAge depth j numPairs)) in
-  let first = evalPairBest q sw lt trees maxAge (head ps) in
+  let first = evalPairBest pm sw lt trees maxAge (head ps) in
   let best = foldl
     (lam bacc. lam p.
-      let cand = evalPairBest q sw lt trees maxAge p in
+      let cand = evalPairBest pm sw lt trees maxAge p in
       if gtf cand.0 bacc.0 then cand else bacc)
     first (tail ps) in
   match best with (s, i, j, age, msg, tmsg) in
@@ -212,12 +217,12 @@ recursive let predictW = lam q. lam sw. lam lt. lam dm. lam nl. lam trees. lam i
   -- cladeDistIds' summation order identical while avoiding a full re-walk of
   -- every unchanged root at each depth (17 567 node visits per particle at n=64).
   let nids = snoc (dropIdx2 ids i j k) (join [get ids i, get ids j]) in
-  predictW q sw lt dm nl nt nids age (subi depth 1) sel m (addf acc s)
+  predictW pm sw lt dm nl nt nids age (subi depth 1) sel m (addf acc s)
 end
 
 recursive
 let clusterLookahead =
-  lam q. lam sw. lam lt. lam dm. lam nl. lam trees. lam ids. lam maxAge. lam seqLen. lam n.
+  lam pm. lam sw. lam lt. lam dm. lam nl. lam trees. lam ids. lam maxAge. lam seqLen. lam n.
   lam lookN. lam beta. lam sel. lam m.
   lam wc:WriteChannel. lam prevPsi.
   if eqi n 1 then trees else
@@ -226,7 +231,7 @@ let clusterLookahead =
   let rightChild = get trees pairs.1 in
   let t = assume (Exponential 10.) in
   let age = addf t maxAge in
-  match mergeEval q sw leftChild rightChild age
+  match mergeEval pm sw leftChild rightChild age
           (nodeTotal lt leftChild) (nodeTotal lt rightChild)
     with (node_msg, incrW, node_total) in
   -- The children leave the forest here for good; `stripMsg` drops their
@@ -246,7 +251,7 @@ let clusterLookahead =
   -- Prediction from the state AFTER this merge; horizon shrinks near the root.
   let nEff = mini lookN (subi n 2) in
   let psi = if lti nEff 1 then 0.
-            else predictW q sw lt dm nl new_trees new_ids age nEff sel m 0. in
+            else predictW pm sw lt dm nl new_trees new_ids age nEff sel m 0. in
   let applied = addf incrW (mulf beta (subf psi prevPsi)) in
   fileWriteString wc (join ["[STEP] n=", int2string n,
                " raw=", float2string incrW,
@@ -256,7 +261,7 @@ let clusterLookahead =
   resample;
   fileWriteString wc (join ["[POST] n=", int2string n,
                " raw=", float2string incrW, "\n"]);
-  clusterLookahead q sw lt dm nl new_trees new_ids age seqLen (subi n 1) lookN beta sel m
+  clusterLookahead pm sw lt dm nl new_trees new_ids age seqLen (subi n 1) lookN beta sel m
                    wc psi
 end
 
@@ -264,7 +269,10 @@ let modelLookahead =
   lam trees. lam seqLength. lam q. lam dm. lam nl. lam lookN. lam beta.
   lam sel. lam m. lam wc:WriteChannel. lam initWeight. lam lt:[Float].
   lam sw:ExtArr Float.
+  -- Chosen once, outside the particle loop: this is in the model prefix that
+  -- runs before the first assume, so every particle shares the closure.
+  let pm = transitionFun q in
   weight initWeight;
-  clusterLookahead q sw lt dm nl trees (map getLeafIds trees) 0.0 seqLength
+  clusterLookahead pm sw lt dm nl trees (map getLeafIds trees) 0.0 seqLength
                    (length trees) lookN beta sel m wc 0.
 
