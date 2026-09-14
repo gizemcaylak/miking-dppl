@@ -37,18 +37,31 @@ let branchLengthWrite = lam write. lam treeSamples. lam weights.
 		write " "; write (float2string w); write "\n"
 	) treeSamples weights
 
+-- Post-order walk: (leaf set, [(node age, split)]), left subtree, right
+-- subtree, then the node itself.
 recursive
-let collectSplits = lam tree.
+let collectSplitsAged = lam tree.
   match tree with Leaf l then
-    ([l.id], [])                  -- (leaf set, splits)
+    ([l.id], [])
   else match tree with Node n then
-    match collectSplits n.left with (leftLeaves, leftSplits) in
-    match collectSplits n.right with (rightLeaves, rightSplits) in
+    match collectSplitsAged n.left with (leftLeaves, leftSplits) in
+    match collectSplitsAged n.right with (rightLeaves, rightSplits) in
     let thisLeaves = join [leftLeaves, rightLeaves] in
-    let allSplits  = join [leftSplits, rightSplits, [thisLeaves]] in
-    (thisLeaves, allSplits)
+    (thisLeaves, join [leftSplits, rightSplits, [(n.age, thisLeaves)]])
   else error "unexpected"
 end
+
+-- (leaf set, splits) with the splits in MERGE ORDER: by node age, so the first
+-- split is the first merge and the root is last. Each split still lists its left
+-- child's leaves before its right child's. Equal ages (a zero-length branch) keep
+-- post-order position, which puts a child before its parent. sp files written
+-- before this change are in post-order instead; history_utils reads both.
+let collectSplits = lam tree.
+  match collectSplitsAged tree with (leaves, aged) in
+  let indexed = mapi (lam i. lam s. (s.0, i, s.1)) aged in
+  let cmp = lam a. lam b.
+    if ltf a.0 b.0 then negi 1 else if gtf a.0 b.0 then 1 else subi a.1 b.1 in
+  (leaves, map (lam s. s.2) (sort cmp indexed))
 let printIntList = lam xs:[Int].
   join ["[", strJoin "," (map int2string xs), "]"]
 

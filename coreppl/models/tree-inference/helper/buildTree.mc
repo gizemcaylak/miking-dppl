@@ -83,19 +83,7 @@ let buildForest = lam data. lam forest:[Tree]. lam index. lam data_len. lam seq_
     newForest
   ) [] data
 end
- recursive
-let collectSplits = lam tree.
-  match tree with Leaf l then
-    ([l.id], [])                  -- (leaf set, splits)
-  else match tree with Node n then
-    match collectSplits n.left with (leftLeaves, leftSplits) in
-    match collectSplits n.right with (rightLeaves, rightSplits) in
-    let thisLeaves = join [leftLeaves, rightLeaves] in
-    let allSplits  = join [leftSplits, rightSplits, [thisLeaves]] in
-    (thisLeaves, allSplits)
-  else error "unexpected"
-end
-recursive 
+recursive
 let branchLengths = lam tree. lam tl.
 	let age = getAge tree in
 	match tree with Node n then
@@ -109,17 +97,6 @@ let branchLengthRes = lam treeSamples. lam weights. foldl2 (lam acc. lam tree. l
 	let branchLens:[Float] = branchLengths (get tree 0) [] in
 	let branchLens = join ["[ ", strJoin ", " (map float2string branchLens), " ]"] in
 	join [acc, branchLens," ", float2string w, "\n"]
-) "" treeSamples weights
-
-	
-let printIntList = lam xs:[Int].
-  join ["[", strJoin "," (map int2string xs), "]"]
-
-let splitPrint =  lam treeSamples. lam weights. foldl2 (lam acc. lam tree. lam w. 
-	match collectSplits (get tree 0) with (_, splits) in
-	let splits:[[Int]] = splits in
-	let splits = join ["[", strJoin "," (map (lam split. printIntList split) splits),"]"] in
-	join [acc, splits," ", float2string w, "\n"]
 ) "" treeSamples weights
 
 
