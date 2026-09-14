@@ -61,6 +61,26 @@ models:
     # change with tools/verify_lookahead.sh, which compares tl/sp/steps output
     # under a fixed PPL_SEED.
 
+  # Lookahead + distance-informed PAIR proposal. Same psi machinery and same
+  # sel=1 rollout candidate selection as above, but the merge pair is drawn
+  # from a distance-informed categorical instead of uniformly (with the
+  # importance correction back to the uniform prior). The age stays
+  # Exponential 10. -- the Gamma age proposal was measured to add variance
+  # without improving logZ, so only the pair half is taken.
+  - name: coalescent-original-lookahead-distpair
+    template: coalescent-original-lookahead-distpair
+    needs_distance: true
+    scope: all
+    stdin: "K:lookN:beta:sel:m:kShape:steps:tl:sp"
+    lookahead:
+      lookN: 3
+      beta: 1.0
+      sel: 1
+      m: 2        # m=2 matches m=3 on primates and beats it on data27, at 2/3 the cost
+      kShape: 0   # <= 0 = Exponential prior age; > 0 = Gamma(kShape, theta)
+      eps: 0.1    # defensive mixture on the pair proposal (bounds its weight by 1/eps)
+      rjTopo: 1   # narrow-exchange topology moves per resample (0 = off)
+
   # Prior-only (Importance, no likelihood weights) -- legacy datasets only.
   - name: coalescent-sim
     template: coalescent-sim
