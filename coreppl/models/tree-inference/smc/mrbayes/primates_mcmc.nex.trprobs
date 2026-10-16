@@ -1,0 +1,27 @@
+#NEXUS
+[ID: 5320978789]
+[This file contains the trees that were found during the MCMC
+search, sorted by posterior probability. "p" indicates the
+posterior probability of the tree whereas "P" indicates the
+cumulative posterior probability.]
+
+begin trees;
+   translate
+    1 Tarsius,
+    2 Lemur,
+    3 Homo,
+    4 Pan,
+    5 Gorilla,
+    6 Pongo,
+    7 Hylobates,
+    8 M_fuscata,
+    9 M_mulatta,
+   10 M_fascicularis,
+   11 M_sylvanus,
+   12 Saimiri;
+   tree tree_1 [p = 0.736, P = 0.736] = [&W 0.735769] ((12,((11,(10,(9,8))),(7,(6,(5,(4,3)))))),(1,2));
+   tree tree_2 [p = 0.223, P = 0.959] = [&W 0.223170] (((11,(10,(9,8))),(7,(6,(5,(4,3))))),(12,(1,2)));
+   tree tree_3 [p = 0.039, P = 0.998] = [&W 0.039461] (12,(((11,(10,(9,8))),(7,(6,(5,(4,3))))),(1,2)));
+   tree tree_4 [p = 0.001, P = 0.999] = [&W 0.001067] ((12,((11,(10,(9,8))),(7,(6,((5,4),3))))),(1,2));
+   tree tree_5 [p = 0.001, P = 1.000] = [&W 0.000533] (((11,(10,(9,8))),(7,(6,((5,4),3)))),(12,(1,2)));
+end;

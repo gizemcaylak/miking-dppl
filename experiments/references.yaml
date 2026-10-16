@@ -1,0 +1,12 @@
+# MrBayes reference values, written by tools/run_mrbayes.py.
+# ss_logz is the stepping-stone marginal likelihood the SMC
+# logZ estimates are compared against; posterior samples and
+# clade support come from the mcmc run, never from ss.
+
+# Written by hand, not by run_mrbayes.py: primates predates it. ss_logz is the
+# coupled stepping-stone value the primates analyses use;
+# that SS run's output is not in the repository. The MCMC trees are
+# smc/mrbayes/primates_mcmc.nex.run{1,2}.t.
+primates:
+  mcmc_run: coreppl/models/tree-inference/smc/mrbayes
+  ss_logz: -6485.51

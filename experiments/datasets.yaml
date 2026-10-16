@@ -1,0 +1,23 @@
+# Datasets available to the benchmark generator and runners.
+#
+# generate:  include in the generated (model x dataset) grid
+# legacy:    predates the generator; scope-"legacy" models are built only for these
+# tier:      calibration order, smallest first -- run_grid.py walks tiers in order
+# reference: MrBayes ground truth, filled in by tools/run_mrbayes.py. This
+#            replaces the values hardcoded in the runners (MRBAYES_LOGZ etc).
+#
+# treeagepr encodes a root age of Erlang(n-1, rate 10), matching the
+# `Exponential 10.` increments in the models: gamma((n-1)/10, sqrt(n-1)/10).
+
+datasets:
+  - name: primates
+    data_mc: primates_smc.mc
+    distance_mc: distance_primates.mc
+    ntax: 12
+    nchar: 898
+    treeagepr: "gamma(1.1,0.3316625)"
+    legacy: true
+    generate: true
+    tier: 0
+    note: step-8 delayed-payoff trap
+    reference: {ss_logz: null, ss_logz_sd: null, mcmc_run: null}

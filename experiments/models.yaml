@@ -1,0 +1,68 @@
+# Templatable benchmark drivers. Each entry renders
+# smc/benchmarks/<name>-<dataset>.mc from tools/templates/<template>.mc.tmpl.
+#
+# scope:
+#   all    -- generated for every dataset with generate: true
+#   legacy -- generated only for datasets marked legacy: true. The prior-only
+#             `sim` models are kept under generator ownership so --check covers
+#             them, but they are not part of the Lakner grid.
+#
+# Files NOT listed here are hand-written drivers (here only
+# coalescent-original-lookahead-dist-toy4.mc, used by smc/exact_logz_toy4.py).
+# The generator never touches them.
+
+models:
+  - name: coalescent-original
+    template: coalescent-original
+    needs_distance: false
+    scope: all
+  - name: coalescent-original-dist
+    template: coalescent-original-dist
+    needs_distance: true
+    scope: all
+  - name: coalescent-original-lookahead
+    template: coalescent-original-lookahead
+    needs_distance: false
+    scope: all
+    stdin: "K:lookN:beta:m:cache:tail:ages:moves:topo:steps:tl:sp"
+    # The rollout scores only the m closest pairs by average-linkage clade
+    # distance (the full-sweep / random / hash rules were removed 2026-09-26).
+    # A full sweep would evaluate every C(k,2) pair instead of 3 --
+    # at n=64 that is ~2016 pairs per rollout step rather than 3, which is
+    # unaffordable when lookahead already costs 0.64-0.85 s per particle.
+    # m=3 rather than m=1: the distance-only m=1 predictor goes blind at the
+    # primates trap.
+    lookahead:
+      lookN: 3
+      beta: 1.0
+      m: 3
+      cache: 0      # 1 = share psi across particles (binned age); ~4-8x faster
+      tail: 0       # > 0: after the lookN window, roll on to the root with this many candidates
+      ages: 0       # 1 = rollout merge ages scaled to the data (JC distance) instead of fixed steps
+      moves: 0      # K > 0: node-slider (resample-move) moves per particle per step; needs cache: 0
+      topo: 0       # K > 0: MrBayes-style NNI/SPR topology moves per particle per step; needs cache: 0
+    # The predictor library lives in smc/models/coalescent-original-lookahead.mc,
+    # so a change to it does not show up in these drivers at all. Verify such a
+    # change with tools/verify_lookahead.sh, which compares tl/sp/steps output
+    # under a fixed PPL_SEED.
+
+  # Lookahead + distance-informed PAIR proposal. Same psi machinery and same
+  # distance-guided rollout candidates as above, but the merge pair is drawn
+  # from a distance-informed categorical instead of uniformly (with the
+  # importance correction back to the uniform prior). The age stays
+  # Exponential 10. -- the Gamma age proposal was measured to add variance
+  # without improving logZ, so only the pair half is taken.
+  - name: coalescent-original-lookahead-distpair
+    template: coalescent-original-lookahead-distpair
+    needs_distance: true
+    scope: all
+    stdin: "K:lookN:beta:m:kShape:eps:rjTopo:steps:tl:sp"
+    lookahead:
+      lookN: 3
+      beta: 1.0
+      m: 2        # m=2 matches m=3 on primates and beats it on data27, at 2/3 the cost
+      kShape: 0   # <= 0 = Exponential prior age; > 0 = Gamma(kShape, theta)
+      eps: 0.1    # defensive mixture on the pair proposal (bounds its weight by 1/eps)
+      rjTopo: 1   # narrow-exchange topology moves per resample (0 = off)
+
+  # Prior-only (Importance, no likelihood weights) -- legacy datasets only.
