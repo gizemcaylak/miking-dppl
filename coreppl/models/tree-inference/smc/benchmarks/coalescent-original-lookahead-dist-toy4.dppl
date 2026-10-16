@@ -49,10 +49,18 @@
 -- is K:lookN:beta:m:...), so the distance-guided predictor could not be
 -- demonstrated on 4 leaves at all. Nothing else differs.
 
+include "basic-types.mc"
+include "bool.mc"
+include "ext/arr-ext.mc"
+include "string.mc"
+include "ext/file-ext.mc"
+include "int.mc"
+include "seq.mc"
+include "ext/mat-ext.mc"
 include "../../data/toy4.mc"
-include "../models/coalescent-original-forced.mc"
+include "../models/coalescent-original-forced.dppl"
 include "../../helper/buildTree.mc"
-include "../../helper/postProcess.mc"
+include "../../helper/postProcess.dppl"
 
 let fmin = lam a. lam b. if ltf a b then a else b
 

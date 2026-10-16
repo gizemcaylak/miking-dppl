@@ -6,19 +6,33 @@ lookahead variants, compared against MrBayes on the primates alignment
 
 ## Requirements
 
-The models call `extArrSumLogFloat64`, a stdlib external that upstream Miking
-does not have yet. Build Miking from the fork that adds it:
+The models call two stdlib externals that upstream Miking does not have yet,
+`extArrSumLogFloat64` and `matMsgMergeLogLike`. Build Miking from the branch that
+adds them, on top of the latest upstream `develop`:
 
 ```bash
-git clone -b develop https://github.com/gizemcaylak/miking.git   # needs commit 3860e36 or later
-cd miking && make clean && make install
-cd ../miking-dppl && rm -f build/cppl && MCORE_LIBS="coreppl=$PWD/coreppl/src" make install
+git clone -b smc-externals https://github.com/gizemcaylak/miking.git
+cd miking && make install prefix=$HOME/.local/miking-smc ocamllibdir=$HOME/.local/miking-smc/ocamllib
+cat > $HOME/.local/miking-smc/env.sh <<'ENV'
+export PATH=$HOME/.local/miking-smc/bin:$PATH
+export OCAMLPATH=$HOME/.local/miking-smc/ocamllib${OCAMLPATH:+:$OCAMLPATH}
+export MCORE_LIBS=stdlib=$HOME/.local/miking-smc/lib/mcore/stdlib
+ENV
+source $HOME/.local/miking-smc/env.sh
+cd ../miking-dppl && make install BIN_PATH=$HOME/.local/miking-smc/bin \
+    SRC_PATH=$HOME/.local/miking-smc/lib/mcore/coreppl
 ```
 
-A stock Miking fails with `No implementation for external externalExtArrSumLogFloat64`.
+The private prefix keeps this toolchain apart from any other Miking install;
+`source ~/.local/miking-smc/env.sh` before running anything below. A stock Miking
+fails with `No implementation for external externalExtArrSumLogFloat64`.
 `run_grid.py` hashes the repository sources but not the toolchain, so pass
 `--force-compile` after rebuilding `mi` or `cppl`. Python tools need `numpy` and `pyyaml`.
 The MrBayes reference needs `mb` on the path.
+
+Files that use CorePPL syntax (`assume`, `weight`, ...) are `.dppl`; plain MExpr
+helpers and data stay `.mc`. Includes are not transitive, so each file includes
+what it uses.
 
 ## Models
 
@@ -30,7 +44,7 @@ The MrBayes reference needs `mb` on the path.
 | `coalescent-original-lookahead-distpair` | lookahead with the distance pair proposal |
 
 The likelihood helpers shared by all four are in
-`coreppl/models/tree-inference/helper/` (`buildTree.mc`, `pairdist.mc`, `postProcess.mc`).
+`coreppl/models/tree-inference/helper/` (`buildTree.mc`, `pairdist.dppl`, `postProcess.dppl`).
 
 ## Manifests
 
@@ -43,7 +57,7 @@ The likelihood helpers shared by all four are in
 ## Tools
 
 ```
-tools/gen_benchmarks.py    manifests + templates -> smc/benchmarks/<model>-primates.mc
+tools/gen_benchmarks.py    manifests + templates -> smc/benchmarks/<model>-primates.dppl
 tools/run_grid.py          compile + run a (model x particles x seed) grid, resumable
 tools/collect.py           per-run meta.json -> runs.csv / summary.csv
 tools/lookahead_grid.py    lookahead (lookN, m) grid with log Z and topology summaries
@@ -80,10 +94,10 @@ grid with `tools/lookahead_grid.py`.
 
 ## Correctness checks
 
-- `smc/exact_logz_toy4.py`: on a 4-taxon toy (`data/toy4.mc`), the exact log Z
-  (−79.3282, by enumerating all 18 ranked histories and integrating the ages) against the
-  plain and lookahead SMC arms. It uses the hand-written driver
-  `smc/benchmarks/coalescent-original-lookahead-dist-toy4.mc`.
+- `smc/check_toy4.py`: on a 4-taxon toy (`data/toy4.mc`), the plain and lookahead
+  arms (N = 1,000, 10 runs each) against the MrBayes stepping-stone log Z (−79.31,
+  from `smc/mrbayes/toy4_ss.nex`). It uses the hand-written driver
+  `smc/benchmarks/coalescent-original-lookahead-dist-toy4.dppl`. About a minute.
 - `tools/verify_lookahead.sh <dir>` to capture output, then `tools/verify_lookahead.sh <dir> --check` after
   a change: `tl.txt`/`sp.txt` must be byte-identical at a fixed seed.
 

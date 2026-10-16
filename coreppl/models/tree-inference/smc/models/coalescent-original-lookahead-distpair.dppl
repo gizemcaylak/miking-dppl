@@ -21,8 +21,16 @@
 -- Everything else -- mergeEval, the psi telescoping, closestPairs, the [STEP]
 -- and [POST] traces -- is inherited unchanged from the plain lookahead model.
 
-include "coalescent-original-lookahead.mc"
-include "../../helper/pairdist.mc"
+include "coalescent-original-forced.dppl"
+include "ext/arr-ext.mc"
+include "string.mc"
+include "float.mc"
+include "ext/file-ext.mc"
+include "../../helper/buildTree.mc"
+include "seq.mc"
+include "int.mc"
+include "coalescent-original-lookahead.dppl"
+include "../../helper/pairdist.dppl"
 
 -- Proposal kernel, copied from coalescent-original-dist.mc rather than included
 -- so that this file does not also pull in that model's own `cluster`/`model`.

@@ -1,7 +1,15 @@
-{{DATA_INCLUDES}}
-include "../models/coalescent-original-lookahead.mc"
+include "basic-types.mc"
+include "string.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/file-ext.mc"
+include "bool.mc"
+include "int.mc"
+include "seq.mc"
+include "../../data/primates_smc.mc"
+include "../models/coalescent-original-lookahead.dppl"
 include "../../helper/buildTree.mc"
-include "../../helper/postProcess.mc"
+include "../../helper/postProcess.dppl"
 
 -- stdin format:  K:lookN:beta:m:cache:tail:ages:moves:topo:steps:tl:sp
 mexpr
@@ -20,7 +28,7 @@ let trees:[Tree] = buildForest data [] 0 (length data) seqLength in
 -- which is exactly what makes the compressed and uncompressed forms of a
 -- dataset describe the same alignment. 1.0 *. x is exact in IEEE, so on
 -- uncompressed data carrying the weights changes no bit of the result.
-{{SITE_COUNTS}}
+let siteCounts : [Int] = create seqLength (lam. 1) in
 let siteWeightsF : [Float] = map int2float siteCounts in
 let siteWeights : ExtArr Float = extArrOfSeq extArrKindFloat64 siteWeightsF in
 

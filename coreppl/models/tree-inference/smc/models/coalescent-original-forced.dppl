@@ -1,3 +1,6 @@
+include "int.mc"
+include "string.mc"
+include "seq.mc"
 include "matrix.mc"
 include "ext/mat-ext.mc"
 include "ext/dist-ext.mc"

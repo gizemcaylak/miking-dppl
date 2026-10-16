@@ -1,5 +1,5 @@
 # Templatable benchmark drivers. Each entry renders
-# smc/benchmarks/<name>-<dataset>.mc from tools/templates/<template>.mc.tmpl.
+# smc/benchmarks/<name>-<dataset>.dppl from tools/templates/<template>.dppl.tmpl.
 #
 # scope:
 #   all    -- generated for every dataset with generate: true
@@ -8,7 +8,7 @@
 #             them, but they are not part of the Lakner grid.
 #
 # Files NOT listed here are hand-written drivers (here only
-# coalescent-original-lookahead-dist-toy4.mc, used by smc/exact_logz_toy4.py).
+# coalescent-original-lookahead-dist-toy4.dppl, used by smc/check_toy4.py).
 # The generator never touches them.
 
 models:
@@ -41,7 +41,7 @@ models:
       ages: 0       # 1 = rollout merge ages scaled to the data (JC distance) instead of fixed steps
       moves: 0      # K > 0: node-slider (resample-move) moves per particle per step; needs cache: 0
       topo: 0       # K > 0: MrBayes-style NNI/SPR topology moves per particle per step; needs cache: 0
-    # The predictor library lives in smc/models/coalescent-original-lookahead.mc,
+    # The predictor library lives in smc/models/coalescent-original-lookahead.dppl,
     # so a change to it does not show up in these drivers at all. Verify such a
     # change with tools/verify_lookahead.sh, which compares tl/sp/steps output
     # under a fixed PPL_SEED.

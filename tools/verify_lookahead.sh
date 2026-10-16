@@ -2,7 +2,7 @@
 # Gate 3: prove a change to the lookahead model is inert.
 #
 # The lookahead library was hoisted out of the per-dataset drivers into
-# smc/models/coalescent-original-lookahead.mc, so the generated drivers cannot
+# smc/models/coalescent-original-lookahead.dppl, so the generated drivers cannot
 # match the old ones byte-for-byte at the source level. Instead we pin PPL_SEED
 # and require the tl/sp/steps output to be identical.
 #
@@ -27,12 +27,12 @@ N="${N:-200}"
 SEED="${PPL_SEED:-20260908}"
 ARGS="${ARGS:-3:1.0:3:0:0:0:0:0}"   # lookN:beta:m:cache:tail:ages:moves:topo -- the recommended configuration
 
-export MCORE_LIBS="coreppl=$REPO/coreppl/src"
+export MCORE_LIBS="${MCORE_LIBS:+$MCORE_LIBS:}coreppl=$REPO/coreppl/src"
 mkdir -p "$REF"
 status=0
 
 for ds in $DATASETS; do
-  src="$BENCH/coalescent-original-lookahead-$ds.mc"
+  src="$BENCH/coalescent-original-lookahead-$ds.dppl"
   [ -f "$src" ] || { echo "  skip $ds (no driver)"; continue; }
   bin="$REF/bin-$ds"
   cppl "$src" --output "$bin" >/dev/null

@@ -1,3 +1,7 @@
+include "ext/math-ext.mc"
+include "string.mc"
+include "seq.mc"
+include "ext/arr-ext.mc"
 include "ext/mat-ext.mc"
 type Tree
 con Leaf : {age: Float, msg: Mat Float, id: Int} -> Tree
@@ -140,7 +144,7 @@ let total_loglikes = lam nodeMsg:Mat Float.
   let vec = matMake extArrKindFloat64 s 1 0.25 in
   let col = matMulExn nodeMsg vec in
   -- col is m x 1 row-major, so element (i,0) is at index i in col.arr
-  extArrSumLogFloat64 col.arr col.m
+  extArrSumLogFloat64 col.arr
 
 -- As total_loglikes, but the root marginal is flat only once the forest has
 -- collapsed to a single tree (n <= 2). Used by the "last-weight" telescoping
@@ -150,7 +154,7 @@ let totalw = lam nodeMsg:Mat Float. lam n:Int.
   let w = if gti n 2 then 1.0 else divf 1.0 (int2float s) in
   let vec = matMake extArrKindFloat64 s 1 w in
   let col = matMulExn nodeMsg vec in
-  extArrSumLogFloat64 col.arr col.m
+  extArrSumLogFloat64 col.arr
 
 -- As total_loglikes, but each site contributes with the multiplicity `sw` gives
 -- it. Site-compressed alignments keep one column per distinct pattern, so every

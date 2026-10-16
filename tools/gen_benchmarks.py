@@ -55,7 +55,7 @@ def render(model, dataset):
     """-> driver source, or None if the pair is not buildable."""
     if model.get('needs_distance') and not dataset.get('distance_mc'):
         return None
-    with open(os.path.join(TEMPLATES, '%s.mc.tmpl' % model['template'])) as fh:
+    with open(os.path.join(TEMPLATES, '%s.dppl.tmpl' % model['template'])) as fh:
         tmpl = fh.read()
     includes = ['include "../../data/%s"' % dataset['data_mc']]
     if model.get('needs_distance'):
@@ -93,7 +93,7 @@ def main():
         handwritten = []
         for model in models:
             for dataset in datasets:
-                path = os.path.join(BENCH, '%s-%s.mc' % (model['name'], dataset['name']))
+                path = os.path.join(BENCH, '%s-%s.dppl' % (model['name'], dataset['name']))
                 if not os.path.exists(path):
                     continue
                 if not in_scope(model, dataset):
@@ -133,7 +133,7 @@ def main():
             src = render(model, dataset)
             if src is None:
                 continue
-            path = os.path.join(BENCH, '%s-%s.mc' % (model['name'], dataset['name']))
+            path = os.path.join(BENCH, '%s-%s.dppl' % (model['name'], dataset['name']))
             if os.path.exists(path) and open(path).read() == src:
                 unchanged += 1
                 continue

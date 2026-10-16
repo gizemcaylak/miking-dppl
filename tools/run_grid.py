@@ -13,7 +13,7 @@ smc/run_*.py scripts. Everything it does that those did not:
     ever deletes the output tree.
 
 logZ is read from the first line of the tl file, which is where
-helper/postProcess.mc writes distEmpiricalNormConst. It is not on stdout.
+helper/postProcess.dppl writes distEmpiricalNormConst. It is not on stdout.
 
 Layout:
   smc/results/<experiment>/<dataset>/<model>/N<particles>/seed<s>/{tl,sp,steps}.txt
@@ -78,7 +78,7 @@ def source_sha(driver):
 
 def compile_driver(model, dataset, force=False):
     """-> (binary path, sha). Compiles only if that exact source is not built."""
-    driver = os.path.join(BENCH, '%s-%s.mc' % (model, dataset))
+    driver = os.path.join(BENCH, '%s-%s.dppl' % (model, dataset))
     if not os.path.exists(driver):
         raise FileNotFoundError(driver)
     sha = source_sha(driver)
@@ -86,7 +86,10 @@ def compile_driver(model, dataset, force=False):
     binary = os.path.join(BINDIR, '%s-%s-%s' % (model, dataset, sha))
     if os.path.exists(binary) and not force:
         return binary, sha
-    env = dict(os.environ, MCORE_LIBS='coreppl=%s' % os.path.join(REPO, 'coreppl', 'src'))
+    libs = 'coreppl=%s' % os.path.join(REPO, 'coreppl', 'src')
+    if os.environ.get('MCORE_LIBS'):
+        libs = os.environ['MCORE_LIBS'] + ':' + libs
+    env = dict(os.environ, MCORE_LIBS=libs)
     proc = subprocess.run(['cppl', driver, '--output', binary],
                           capture_output=True, text=True, env=env)
     if proc.returncode != 0:

@@ -1,0 +1,23 @@
+#NEXUS
+
+begin data;
+    dimensions ntax=4 nchar=15;
+    format datatype=dna interleave=no gap=-;
+    matrix
+        a  CCAGTAAAATCCTTG
+        b  CCAGACAAATCACCA
+        c  AACCAGCAAAGATTA
+        d  AACCATACAAGGTCA
+    ;
+end;
+
+begin mrbayes;
+    set autoclose=yes nowarnings=yes;
+    lset nst=1 rates=equal;
+    prset brlenspr=clock:uniform;
+    set usebeagle=no;
+    prset treeagepr=gamma(0.3,0.1732051);
+    prset statefreqpr=fixed(equal);
+    ss ngen=1000000 samplefreq=1 nruns=1 nchains=1;
+    sump;
+end;

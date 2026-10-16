@@ -67,7 +67,7 @@ def load_runs(root, datasets, methods):
     runs, stale = {}, 0
     for ds in datasets:
         for model in methods:
-            driver = os.path.join(run_grid.BENCH, '%s-%s.mc' % (model, ds))
+            driver = os.path.join(run_grid.BENCH, '%s-%s.dppl' % (model, ds))
             if not os.path.exists(driver):
                 continue
             sha = run_grid.source_sha(driver)
@@ -218,7 +218,7 @@ def render(datasets_cfg, models_cfg, names, methods, particles, runs, stale, exp
         return '%s taxa · %s sites' % (d['ntax'], d['nchar'])
 
     def has_driver(ds, m):
-        return os.path.exists(os.path.join(run_grid.BENCH, '%s-%s.mc' % (m, ds)))
+        return os.path.exists(os.path.join(run_grid.BENCH, '%s-%s.dppl' % (m, ds)))
 
     S = {(ds, m, p): summary(runs.get((ds, m, p))) for ds in names for m in methods for p in particles}
     top = max(particles)

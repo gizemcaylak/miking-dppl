@@ -1,9 +1,24 @@
+include "basic-types.mc"
+include "string.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/file-ext.mc"
+include "bool.mc"
+include "int.mc"
+include "seq.mc"
 include "../../data/primates_smc.mc"
-include "../models/coalescent-original-lookahead.mc"
+include "../../data/distance_primates.mc"
+include "../models/coalescent-original-lookahead-distpair.dppl"
 include "../../helper/buildTree.mc"
-include "../../helper/postProcess.mc"
+include "../../helper/pairdist.dppl"
+include "../../helper/postProcess.dppl"
 
--- stdin format:  K:lookN:beta:m:cache:tail:ages:moves:topo:steps:tl:sp
+-- stdin format:  K:lookN:beta:m:kShape:eps:rjTopo:steps:tl:sp
+--   rjTopo = narrow-exchange topology moves per resample (0 = off)
+--   eps = defensive-mixture weight on the pair proposal (0 = off, 0.1 recommended)
+--   kShape <= 0 draws the age from the Exponential 10. prior (the distpair
+--   ablation); kShape > 0 proposes it from Gamma(kShape, theta) with theta set
+--   from the pair's Hamming count, corrected back to the prior.
 mexpr
 
 let q = [negf 1., divf 1. 3., divf 1. 3., divf 1. 3.,
@@ -54,20 +69,22 @@ let pdist = lam s1. lam s2.
 let dm = join (create nl (lam i. create nl (lam j. pdist (get data i) (get data j)))) in
 
 match fileReadLine fileStdin with Some info in
-match strSplit ":" info with [p, lookNs, betas, ms, caches, tails, agess, movess, topos, filenameSteps, filenameTl, filenameSp] in
+match strSplit ":" info with [p, lookNs, betas, ms, kShapes, epss, rjTopos, filenameSteps, filenameTl, filenameSp] in
 let lookN = floorfi (string2float lookNs) in
 let beta = string2float betas in
 let m = floorfi (string2float ms) in
-let cache = floorfi (string2float caches) in
-let tailM = floorfi (string2float tails) in
-let ages = floorfi (string2float agess) in
-let moves = floorfi (string2float movess) in
-let topo = floorfi (string2float topos) in
--- node-slider and topology moves need psi as a function of the current forest, which the cache is not
-if and (or (gti moves 0) (gti topo 0)) (eqi cache 1) then error "moves/topo > 0 needs cache = 0" else
+let kShape = string2float kShapes in
+let eps = string2float epss in
+let rjTopo = floorfi (string2float rjTopos) in
+
+-- The distance-informed pair proposal works on partitions of leaf ids plus the
+-- flattened symmetric Hamming-count matrix, both updated at every merge. This
+-- is the same setup the coalescent-original-dist drivers use.
+let partitions:[Partition] = create (length trees) (lam i:Int. partSingleton i) in
+match triToFlatSymArr distanceMatrix with dFlat in
 
 match fileWriteOpen filenameSteps with Some wc in
-let model = (lam. modelLookahead trees seqLength q dm nl lookN beta m cache tailM ages moves topo wc initWeight leafTotals siteWeights) in
+let model = (lam. modelLookaheadDistPair trees seqLength q dm nl lookN beta m kShape eps rjTopo wc initWeight leafTotals siteWeights partitions dFlat) in
 let dist = infer (BPF {particles = floorfi (string2float p), cps="partial"}) model in
 fileWriteFlush wc;
 fileWriteClose wc;

@@ -1,6 +1,11 @@
+include "seq.mc"
+include "int.mc"
+include "float.mc"
+include "../../helper/buildTree.mc"
+include "ext/mat-ext.mc"
 include "ext/dist-ext.mc"
 include "../../helper/helper.mc"
-include "../../helper/pairdist.mc"
+include "../../helper/pairdist.dppl"
 
 let slice = lam seq. lam beg. lam mend.
     subsequence seq beg (subi mend beg)

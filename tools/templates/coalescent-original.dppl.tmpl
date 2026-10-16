@@ -1,7 +1,12 @@
-include "../../data/primates_smc.mc"
-include "../models/coalescent-original.mc"
+include "basic-types.mc"
+include "string.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/file-ext.mc"
+{{DATA_INCLUDES}}
+include "../models/coalescent-original.dppl"
 include "../../helper/buildTree.mc"
-include "../../helper/postProcess.mc"
+include "../../helper/postProcess.dppl"
 mexpr
 let q = [negf 1., divf 1. 3., divf 1. 3., divf 1. 3.,
  divf 1. 3., negf 1., divf 1. 3., divf 1. 3.,

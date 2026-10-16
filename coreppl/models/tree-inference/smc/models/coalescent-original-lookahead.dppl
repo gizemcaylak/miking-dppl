@@ -79,7 +79,15 @@
 -- for cost.
 --
 
-include "coalescent-original-forced.mc"
+include "basic-types.mc"
+include "bool.mc"
+include "string.mc"
+include "ext/file-ext.mc"
+include "ext/arr-ext.mc"
+include "int.mc"
+include "seq.mc"
+include "ext/mat-ext.mc"
+include "coalescent-original-forced.dppl"
 include "../../helper/buildTree.mc"
 
 let fmin = lam a. lam b. if ltf a b then a else b
