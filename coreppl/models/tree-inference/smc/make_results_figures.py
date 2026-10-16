@@ -7,6 +7,8 @@ Reads finished runs only; it runs no model. Inputs (tools/run_grid.py experiment
   results/primates-check       N = 1,000   10 runs per method
   results/primates-check-10k   N = 10,000  10 runs per method
   results/primates-timing      N = 1k, 10k  2 runs per method, one run at a time
+  results/primates-distpair-m3{,-timing}    the same for lookahead + distance (m = 3,
+                                            no topology moves)
   mrbayes/primates_mcmc.nex.run{1,2}.t      MrBayes posterior sample
 
 Outputs in figures/:
@@ -43,15 +45,31 @@ OUT_DIR = os.path.join(SCRIPT_DIR, 'figures')
 DATASET, NTAX = 'primates', 12
 EXPERIMENTS = {100: 'primates-check-100', 1000: 'primates-check', 10000: 'primates-check-10k'}
 TIMING = 'primates-timing'
+# Lookahead + distance was rerun with m = 3 and no topology moves, so that it differs
+# from lookahead only in the pair proposal; its runs live in their own experiments.
+OVERRIDE = {'coalescent-original-lookahead-distpair': ('primates-distpair-m3',
+                                                       'primates-distpair-m3-timing')}
+
+
+def experiment(model, n):
+    return OVERRIDE[model][0] if model in OVERRIDE else EXPERIMENTS[n]
+
+
+def timing_experiment(model):
+    return OVERRIDE[model][1] if model in OVERRIDE else TIMING
 N_MAIN = 10000
 
-METHODS = [  # (model, label, colour)  Okabe-Ito
-    ('coalescent-original',                    'SMC',                      '#009E73'),
-    ('coalescent-original-dist',               'SMC + distance',           '#E69F00'),
-    ('coalescent-original-lookahead',          'SMC + lookahead',          '#0072B2'),
-    ('coalescent-original-lookahead-distpair', 'SMC + lookahead + distance', '#CC79A7'),
+METHODS = [  # (model, label, colour): grey = no rollout, blue = rollout; light = distance proposal
+    ('coalescent-original',                    'SMC',                                '#4d4d4d'),
+    ('coalescent-original-dist',               'SMC + distance',                     '#a6a6a6'),
+    ('coalescent-original-lookahead',          'SMC + rollout lookahead',            '#0b5394'),
+    ('coalescent-original-lookahead-distpair', 'SMC + distance + rollout lookahead', '#6fa8dc'),
 ]
-C_MB = '#444444'
+# Fig. R1 also separates the proposals by marker and line: filled/solid = uniform, open/dashed = distance.
+MARK = {'coalescent-original': ('o', '-', True), 'coalescent-original-dist': ('s', '--', False),
+        'coalescent-original-lookahead': ('o', '-', True),
+        'coalescent-original-lookahead-distpair': ('s', '--', False)}
+C_MB = '#111111'
 MINUS = '−'
 
 
@@ -143,7 +161,7 @@ def _newick_length(node):
 
 def smc_samples(model, n=N_MAIN):
     """Pooled particles over runs: clade/topology freq (runs weighted equally), ages, lengths, weights."""
-    runs = run_dirs(EXPERIMENTS[n], model, n)
+    runs = run_dirs(experiment(model, n), model, n)
     clade_f, topo_f = collections.Counter(), collections.Counter()
     ages, lengths = collections.defaultdict(list), []
     for od in runs:
@@ -207,51 +225,68 @@ def fig_logz(mb):
     data = {}
     for model, label, _ in METHODS:
         for n in EXPERIMENTS:
-            v = [meta(od)['logz'] for od in run_dirs(EXPERIMENTS[n], model, n)]
+            v = [meta(od)['logz'] for od in run_dirs(experiment(model, n), model, n)]
             if v:
                 data[(model, n)] = np.array(v)
     print('\nFig. R1  log Z (MrBayes SS %.2f)' % ss)
-    print('  %-28s %7s %4s %11s %7s %7s' % ('method', 'N', 'runs', 'mean', 'SD', 'gap'))
+    print('  %-36s %7s %4s %11s %7s %7s' % ('method', 'N', 'runs', 'mean', 'SD', 'gap'))
     for model, label, _ in METHODS:
         for n in EXPERIMENTS:
             v = data.get((model, n))
             if v is not None:
-                print('  %-28s %7d %4d %11.2f %7.2f %+7.1f' % (label, n, len(v), v.mean(),
+                print('  %-36s %7d %4d %11.2f %7.2f %+7.1f' % (label, n, len(v), v.mean(),
                                                              v.std(ddof=1), v.mean() - ss))
 
+    ns = sorted(EXPERIMENTS)
+    width = 0.18
+    offs = dict(zip([m for m, _, _ in METHODS], (np.arange(len(METHODS)) - 1.5) * (width + 0.03)))
+
+    def draw(ax, nsel, fsize):
+        for model, label, col in METHODS:
+            pos, vals = [], []
+            for i, n in enumerate(ns):
+                if n in nsel and (model, n) in data:
+                    pos.append(i + offs[model])
+                    vals.append(data[(model, n)])
+            bp = ax.boxplot(vals, positions=pos, widths=width, patch_artist=True, whis=1.5,
+                            medianprops=dict(color='white' if col in ('#4d4d4d', '#0b5394') else '#222222',
+                                             lw=1.2),
+                            boxprops=dict(facecolor=col, edgecolor=col, lw=0.8),
+                            whiskerprops=dict(color=col, lw=0.9), capprops=dict(color=col, lw=0.9),
+                            flierprops=dict(marker='o', ms=fsize, mfc='none', mec=col, mew=0.7))
+        ax.axhline(ss, color=C_MB, ls=':', lw=1.0, zorder=0)
+
     _style()
-    fig, ax = plt.subplots(figsize=(6.2, 3.0))
-    ax.axhline(ss, color=C_MB, ls='--', lw=1.0, zorder=1)
-    ax.text(0.005, ss + 1.0, 'MrBayes (%s)' % ('{:,.1f}'.format(ss).replace('-', MINUS)),
-            transform=ax.get_yaxis_transform(), ha='left', va='bottom', fontsize=7.5, color=C_MB)
-    ylo, yhi = ss - 60, ss + 8
-    rng = np.random.default_rng(0)
-    ns = list(EXPERIMENTS)
-    width = 0.8 / len(METHODS)
-    for j, (model, label, col) in enumerate(METHODS):
-        for i, n in enumerate(ns):
-            v = data.get((model, n))
-            if v is None:
-                continue
-            x0 = i + (j - (len(METHODS) - 1) / 2) * width
-            vis = v[v >= ylo]
-            ax.plot(x0 + rng.uniform(-0.25, 0.25, len(vis)) * width, vis, 'o', color=col, ms=3.2,
-                    alpha=0.75, mec='none', zorder=3, label=label if i == len(ns) - 1 else None)
-            if v.mean() >= ylo:
-                ax.plot([x0 - 0.38 * width, x0 + 0.38 * width], [v.mean()] * 2, color=col, lw=1.8, zorder=4)
-            below = int((v < ylo).sum())
-            if below:
-                ax.annotate('%d↓' % below, xy=(x0, ylo), xytext=(0, 2), textcoords='offset points',
-                            ha='center', va='bottom', fontsize=7, color=col)
-    ax.set_ylim(ylo, yhi)
-    ax.set_xlim(-0.5, len(ns) - 0.5)
+    fig, ax = plt.subplots(figsize=(6.0, 3.6))
+    draw(ax, ns, 3)
     ax.set_xticks(range(len(ns)))
     ax.set_xticklabels(['{:,}'.format(n) for n in ns])
+    ax.set_xlim(-0.6, len(ns) - 0.4)
     ax.set_xlabel('number of particles $N$')
     ax.set_ylabel(r'$\log \hat{Z}$')
-    ax.legend(loc='lower right', frameon=False, ncol=2, handletextpad=0.2, columnspacing=1.0,
-              markerscale=1.4)
+    ax.text(-0.55, ss + 12, 'MrBayes', fontsize=7.5, color=C_MB, va='bottom')
     _polish(ax)
+
+    # inset: N = 1,000 and 10,000 close to the reference, aligned with the main x axis
+    x0, w = 0.36, 0.62
+    ins = ax.inset_axes([x0, 0.08, w, 0.52])
+    draw(ins, ns[1:], 2.5)
+    xlo, xhi = ax.get_xlim()
+    ins.set_xlim(xlo + x0 * (xhi - xlo), xlo + (x0 + w) * (xhi - xlo))
+    ins.set_xticks(range(1, len(ns)))
+    ins.set_xticklabels([])
+    ins.set_ylim(ss - 51, ss + 5)
+    ins.tick_params(labelsize=7)
+    ins.set_facecolor('white')
+    for sp in ins.spines.values():
+        sp.set_color('#999999')
+        sp.set_linewidth(0.7)
+    ins.grid(axis='y', alpha=0.15, ls='--')
+
+    from matplotlib.patches import Patch
+    ax.legend([Patch(facecolor=col, edgecolor=col) for _, _, col in METHODS],
+              [label for _, label, _ in METHODS], loc='upper center',
+              bbox_to_anchor=(0.5, -0.2), ncol=2, frameon=False, columnspacing=1.6)
     _save(fig, 'results_logz')
 
 
@@ -315,7 +350,7 @@ def fig_splits(mb, smc, names):
                 ax.annotate(clade_label(c, names), xy=(xi, yi), fontsize=6.5, color='#333333',
                             xytext=(6 if xi < 0.5 else -6, 6 if yi < 0.5 else -8),
                             textcoords='offset points', ha='left' if xi < 0.5 else 'right')
-        ax.set_title(label, fontsize=9, color=col)
+        ax.set_title(label, fontsize=9, color='#222222')
         ax.set_xlim(-0.04, 1.04)
         ax.set_ylim(-0.04, 1.04)
         ax.set_aspect('equal')
@@ -355,8 +390,9 @@ def fig_ages(mb, smc, names):
         axa.plot([i, i], [lo, hi], color=col, lw=1.0)
         axa.plot(i, md, 'o', color=col, ms=3.5)
     axa.set_xticks(range(len(series)))
-    axa.set_xticklabels(['Mr\nBayes', 'SMC', 'SMC\n+dist.', 'SMC\n+look.', 'SMC\n+look.\n+dist.'],
-                        fontsize=7)
+    axa.set_xticklabels(['MrBayes', 'SMC', 'SMC + distance', 'SMC + rollout',
+                         'SMC + distance\n+ rollout'], fontsize=7, rotation=35, ha='right',
+                        rotation_mode='anchor')
     axa.set_ylabel('tree length (expected substitutions)')
     axa.set_title('(a) tree length', fontsize=9)
     _polish(axa)
@@ -401,14 +437,14 @@ def tab_cost():
     for model, label, _ in METHODS:
         r = [label]
         for n in (1000, 10000):
-            ms = [meta(od) for od in run_dirs(TIMING, model, n)]
+            ms = [meta(od) for od in run_dirs(timing_experiment(model), model, n)]
             if ms:
                 r += ['%.1f' % np.mean([m['wall_s'] for m in ms]),
                       '%.0f' % np.mean([m['peak_rss_mb'] for m in ms])]
             else:
                 r += ['--', '--']
         rows.append(r)
-    print('\nTab. R2  cost per run (one run at a time; %s)' % TIMING)
+    print('\nTab. R2  cost per run (one run at a time)')
     print('  %-28s %10s %8s %10s %8s' % ('method', 'time 1k s', 'MB', 'time 10k s', 'MB'))
     for r in rows:
         print('  %-28s %10s %8s %10s %8s' % tuple(r))
