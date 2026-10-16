@@ -328,7 +328,7 @@ def fig_splits(mb, smc, names):
         x = np.array([mb['clades'].get(c, 0) for c in keys])
         y = np.array([s.get(c, 0) for c in keys])
         ax.plot([0, 1], [0, 1], color='#bbbbbb', lw=0.9, zorder=1)
-        ax.scatter(x, y, s=22, color=col, alpha=0.8, edgecolor='white', lw=0.5, zorder=3)
+        ax.scatter(x, y, s=22, color='#222222', alpha=0.85, edgecolor='white', lw=0.5, zorder=3)
         for c, xi, yi in zip(keys, x, y):
             if abs(xi - yi) > 0.3:
                 ax.annotate(clade_label(c, names), xy=(xi, yi), fontsize=6.5, color='#333333',
