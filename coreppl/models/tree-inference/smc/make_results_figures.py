@@ -16,7 +16,8 @@ Outputs in figures/:
   results_logz.{pdf,png}        Fig. R1  log Z box plots at N = 1k and 10k, MrBayes SS line
   results_topologies.tex        Tab. R1  topology and clade probabilities at N = 10,000
   results_splits.{pdf,png}      Fig. R2  SMC against MrBayes clade frequencies, one panel per method
-  results_ages.{pdf,png}        Fig. R3  tree length and node ages against MrBayes
+  results_treelength.{pdf,png}  Fig. R3  total tree length against MrBayes
+  (fig_node_ages draws node ages against MrBayes; not called for now)
   results_cost.tex              Tab. R2  wall time and peak memory per run
 
 Usage, from the repository root:  python3 coreppl/models/tree-inference/smc/make_results_figures.py
@@ -349,16 +350,15 @@ def fig_splits(mb, smc, names):
 
 # ----------------------------------------------------------------------------- Fig. R3
 
-def fig_ages(mb, smc, names):
+def fig_tree_length(mb, smc):
+    """Total tree length: the sum of all branch lengths, in expected substitutions per site."""
     _style()
-    fig, (axa, axb) = plt.subplots(1, 2, figsize=(7.0, 3.4), gridspec_kw={'width_ratios': [1.15, 1.45]})
-
-    # (a) total tree length
+    fig, axa = plt.subplots(figsize=(4.2, 3.2))
     series = [('MrBayes', mb['lengths'], None, C_MB)]
     for model, label, col in METHODS:
         L = smc[model]['lengths']
         series.append((label, L[:, 0], L[:, 1], col))
-    print('\nFig. R3a  tree length: mean [95%]')
+    print('\nFig. R3  tree length: mean [95%]')
     for i, (label, v, w, col) in enumerate(series):
         w = np.ones(len(v)) / len(v) if w is None else w
         lo, md, hi = wquantile(v, w, [0.025, 0.5, 0.975])
@@ -377,15 +377,20 @@ def fig_ages(mb, smc, names):
     axa.set_xticklabels(['MrBayes', 'SMC', 'SMC + distance', 'SMC + rollout',
                          'SMC + distance\n+ rollout'], fontsize=7, rotation=35, ha='right',
                         rotation_mode='anchor')
-    axa.set_ylabel('tree length (expected substitutions)')
-    axa.set_title('(a) tree length', fontsize=9)
+    axa.set_ylabel('tree length (substitutions per site)')
     _polish(axa)
+    fig.tight_layout()
+    _save(fig, 'results_treelength')
 
-    # (b) node ages of MrBayes majority clades
+
+def fig_node_ages(mb, smc, names):
+    """Mean age and 95% interval of each MrBayes majority clade (not in the paper for now)."""
+    _style()
+    fig, axb = plt.subplots(figsize=(4.6, 3.4))
     clades = sorted([c for c, p in mb['clades'].items() if p > 0.5] + [frozenset(range(NTAX))],
                     key=lambda c: np.mean(mb['ages'][c]))
     arms = [('MrBayes', None, C_MB)] + [(lab, m, col) for m, lab, col in METHODS[2:]]
-    print('\nFig. R3b  node ages: mean [95%]')
+    print('\nNode ages: mean [95%]')
     for k, c in enumerate(clades):
         line = '  %-40s' % clade_label(c, names)[:40]
         for j, (lab, model, col) in enumerate(arms):
@@ -406,8 +411,7 @@ def fig_ages(mb, smc, names):
         print(line)
     axb.set_yticks(range(len(clades)))
     axb.set_yticklabels([clade_label(c, names) for c in clades], fontsize=7)
-    axb.set_xlabel('node age (expected substitutions)')
-    axb.set_title('(b) node ages', fontsize=9)
+    axb.set_xlabel('node age (substitutions per site)')
     axb.legend(loc='lower right', frameon=False, fontsize=7)
     _polish(axb, grid='x')
     fig.tight_layout()
@@ -452,7 +456,7 @@ def main():
     fig_logz(mb)
     tab_topologies(mb, smc, names)
     fig_splits(mb, smc, names)
-    fig_ages(mb, smc, names)
+    fig_tree_length(mb, smc)
     tab_cost()
 
 
