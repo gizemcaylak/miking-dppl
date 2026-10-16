@@ -13,7 +13,7 @@ Reads finished runs only; it runs no model. Inputs (tools/run_grid.py experiment
 
 Outputs in figures/:
 
-  results_logz.{pdf,png}        Fig. R1  log Z against N, one dot per run, MrBayes SS line
+  results_logz.{pdf,png}        Fig. R1  log Z box plots at N = 1k and 10k, MrBayes SS line
   results_topologies.tex        Tab. R1  topology and clade probabilities at N = 10,000
   results_splits.{pdf,png}      Fig. R2  SMC against MrBayes clade frequencies, one panel per method
   results_ages.{pdf,png}        Fig. R3  tree length and node ages against MrBayes
@@ -257,36 +257,21 @@ def fig_logz(mb):
         ax.axhline(ss, color=C_MB, ls=':', lw=1.0, zorder=0)
 
     _style()
-    fig, ax = plt.subplots(figsize=(6.0, 3.6))
-    draw(ax, ns, 3)
-    ax.set_xticks(range(len(ns)))
-    ax.set_xticklabels(['{:,}'.format(n) for n in ns])
-    ax.set_xlim(-0.6, len(ns) - 0.4)
+    shown = [n for n in ns if n >= 1000]          # N = 100 is too spread out to share the axis
+    fig, ax = plt.subplots(figsize=(5.2, 3.2))
+    draw(ax, shown, 3)
+    ax.set_xticks(range(1, len(ns)))
+    ax.set_xticklabels(['{:,}'.format(n) for n in shown])
+    ax.set_xlim(0.45, len(ns) - 0.55)
     ax.set_xlabel('number of particles $N$')
     ax.set_ylabel(r'$\log \hat{Z}$')
-    ax.text(-0.55, ss + 12, 'MrBayes', fontsize=7.5, color=C_MB, va='bottom')
+    ax.text(0.47, ss + 0.8, 'MrBayes', fontsize=7.5, color=C_MB, va='bottom')
     _polish(ax)
-
-    # inset: N = 1,000 and 10,000 close to the reference, aligned with the main x axis
-    x0, w = 0.36, 0.62
-    ins = ax.inset_axes([x0, 0.08, w, 0.52])
-    draw(ins, ns[1:], 2.5)
-    xlo, xhi = ax.get_xlim()
-    ins.set_xlim(xlo + x0 * (xhi - xlo), xlo + (x0 + w) * (xhi - xlo))
-    ins.set_xticks(range(1, len(ns)))
-    ins.set_xticklabels([])
-    ins.set_ylim(ss - 51, ss + 5)
-    ins.tick_params(labelsize=7)
-    ins.set_facecolor('white')
-    for sp in ins.spines.values():
-        sp.set_color('#999999')
-        sp.set_linewidth(0.7)
-    ins.grid(axis='y', alpha=0.15, ls='--')
 
     from matplotlib.patches import Patch
     ax.legend([Patch(facecolor=col, edgecolor=col) for _, _, col in METHODS],
               [label for _, label, _ in METHODS], loc='upper center',
-              bbox_to_anchor=(0.5, -0.2), ncol=2, frameon=False, columnspacing=1.6)
+              bbox_to_anchor=(0.5, -0.22), ncol=2, frameon=False, columnspacing=1.6)
     _save(fig, 'results_logz')
 
 
