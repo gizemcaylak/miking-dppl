@@ -288,18 +288,17 @@ def tab_topologies(mb, smc, names):
     majority = [c for c, p in mb['clades'].items() if p > 0.5]
 
     def row(label, topo_f, clade_f):
-        other = 1.0 - sum(topo_f.get(t, 0.0) for _, t in cols)
         tv = 0.5 * sum(abs(topo_f.get(t, 0) - mb['topos'].get(t, 0)) for t in set(topo_f) | set(mb['topos']))
         rec = sum(clade_f.get(c, 0) > 0.5 for c in majority)
         return [label] + ['%.2f' % topo_f.get(t, 0.0) for _, t in cols] + \
-               ['%.2f' % max(other, 0.0), '%.2f' % clade_f.get(tl, 0.0), '%.2f' % tv,
+               ['%.2f' % clade_f.get(tl, 0.0), '%.2f' % tv,
                 '%d/%d' % (rec, len(majority))]
 
     rows = [row('MrBayes', mb['topos'], mb['clades'])]
     for model, label, _ in METHODS:
         s = smc[model]
         rows.append(row(label, s['topos'], s['clades']))
-    head = ['method'] + [c for c, _ in cols] + ['other', 'Tarsius+Lemur', 'TV', 'clades']
+    head = ['method'] + [c for c, _ in cols] + ['Tarsius+Lemur', 'TV', 'clades']
 
     print('\nTab. R1  topologies at N = %d (pooled over runs)' % N_MAIN)
     for c, t in cols:
