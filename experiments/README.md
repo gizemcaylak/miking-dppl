@@ -130,5 +130,6 @@ Run from `coreppl/models/tree-inference/smc/`; outputs go to `figures/`.
 | `make_rollout_figure.py` | the rollout illustration |
 | `challenge/make_challenge_figures.py` | ESS per merge event; surviving-particle weights |
 | `challenge/make_tree_space_growth.py` | size of tree space against the number of taxa |
+| `make_lakner_table.py` | Lakner: gap to MrBayes per dataset and sampler (LaTeX table) |
 | `analysis/toy_summary.py` | toy: probability of the MAP topology and log Z per sampler |
 | `analysis/lakner_steps.py` | Lakner: ESS and weight spread per step |
