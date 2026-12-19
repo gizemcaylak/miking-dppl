@@ -4,6 +4,7 @@ Currently, the framework includes the [CorePPL](#coreppl) language.
 There is also a convenience Python plotting script available named `dppl-plot`.
 
 If you came here from a paper:
+- **Rollout-lookahead SMC for phylogenetics** (branch `smc-paper`): setup, experiments and figures are described in [experiments/README.md](experiments/README.md).
 - [**ESOP 2022**](https://link.springer.com/chapter/10.1007/978-3-030-99336-8_2): The state of this repository and project has changed significantly since this paper was published. For the repository as it was at the time, see [here](https://github.com/miking-lang/miking-dppl/tree/0616d5774e16d2f4799bc4f9ef57219e5fa57d1b) or the [associated artifact](https://zenodo.org/records/6004987). The artifact in particular contains the correct version of both Miking and Miking-dppl, not just Miking-dppl.
 
 ## Dependencies
