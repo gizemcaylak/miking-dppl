@@ -1,0 +1,284 @@
+-- Rollout-lookahead SMC for the coalescent (JC69, uniform ranked histories,
+-- Exponential(10) waiting times).
+--
+-- Each particle merges a uniformly drawn pair at an Exponential(10) increment,
+-- exactly as plain SMC. The resampling weight adds a prediction psi of what the
+-- next merges will contribute:
+--
+--   applied_k = incrW_k + beta * (psi_k - psi_{k-1})
+--
+-- psi_k is computed from the forest after merge k by a deterministic greedy
+-- rollout over nEff = min(lookN, roots - 2) further merges; psi = 0 after the
+-- last merge and psi_0 = 0. The psi terms telescope along every particle path,
+-- so the product of the applied weights equals the product of the plain
+-- weights and the log Z estimate stays unbiased for any predictor.
+--
+-- Rollout (predictW): at each imagined merge, the m closest pairs by
+-- average-linkage Hamming distance are scored at the ages maxAge + lookDeltas
+-- (or, with ages = 1, at data-scaled ages; see evalPairData) and the best one
+-- is merged. Once the imagined forest has <= exh roots, every merge order is
+-- enumerated instead.
+--
+-- cache = 1 memoises psi across particles that share a parent forest and make
+-- the same merge into the same age bin (see psiMemo).
+
+include "basic-types.mc"
+include "bool.mc"
+include "string.mc"
+include "ext/file-ext.mc"
+include "ext/arr-ext.mc"
+include "int.mc"
+include "seq.mc"
+include "ext/mat-ext.mc"
+include "../../helper/buildTree.mc"
+
+let slice = lam seq. lam beg. lam mend.
+  subsequence seq beg (subi mend beg)
+
+let pickpair = lam n.
+  let i = assume (UniformDiscrete 0 (subi n 1)) in
+  let j = assume (UniformDiscrete 0 (subi n 2)) in
+  if lti j i then (i, j) else (i, addi j 1)
+
+-- Age increments tried per candidate merge in the rollout.
+let lookDeltas = [0.01, 0.03, 0.1, 0.3]
+
+-- Average-linkage distance between two clades given by their leaf ids, over a
+-- flattened nl x nl leaf matrix.
+let cladeDistIds = lam dm. lam nl. lam la. lam lb.
+  let s = foldl
+    (lam acc. lam i.
+      foldl (lam acc. lam j. addf acc (get dm (addi (muli i nl) j))) acc lb)
+    0. la in
+  divf s (int2float (muli (length la) (length lb)))
+
+-- Stable insertion into a list sorted by score (ties go after existing equals).
+recursive let insByScore = lam xs. lam e.
+  match xs with [] then [e]
+  else match xs with [x] ++ rest then
+    if ltf e.0 x.0 then cons e xs else cons x (insByScore rest e)
+  else never
+end
+
+-- Drop entries i and j (i < j) from a k-element sequence.
+let dropIdx2 = lam xs. lam i. lam j. lam k.
+  join [slice xs 0 i, slice xs (addi i 1) j, slice xs (addi j 1) k]
+
+-- The `keep` closest root pairs (i, j), closest first.
+let closestPairs = lam dm. lam nl. lam ids. lam k. lam keep.
+  recursive let loop = lam i. lam j. lam acc.
+    if geqi i (subi k 1) then acc
+    else if geqi j k then loop (addi i 1) (addi i 2) acc
+    else
+      let d = cladeDistIds dm nl (get ids i) (get ids j) in
+      let ins = insByScore acc (d, i, j) in
+      let acc = if gti (length ins) keep then subsequence ins 0 keep else ins in
+      loop i (addi j 1) acc
+  in
+  map (lam t. (t.1, t.2)) (loop 0 1 [])
+
+-- Best (score, i, j, age, msg, total) for one pair over the fixed age grid.
+let evalPairBest = lam pm. lam sw. lam lt. lam trees. lam maxAge. lam p.
+  match p with (i, j) in
+  let a = get trees i in
+  let b = get trees j in
+  let ta = nodeTotal lt a in
+  let tb = nodeTotal lt b in
+  let age0 = addf maxAge (head lookDeltas) in
+  match mergeEval pm sw a b age0 ta tb with (m0, s0, t0) in
+  foldl
+    (lam acc. lam d.
+      let age = addf maxAge d in
+      match mergeEval pm sw a b age ta tb with (m, s, t) in
+      if gtf s acc.0 then (s, i, j, age, m, t) else acc)
+    (s0, i, j, age0, m0, t0)
+    (tail lookDeltas)
+
+-- JC69 distance from a proportion of differing sites (capped when saturated).
+let jcDist = lam p.
+  if geqf p 0.74 then 5. else negf (mulf 0.75 (log (subf 1. (divf (mulf 4. p) 3.))))
+
+-- ages = 1: an imagined merge of clades A, B is tried at max(maxAge, h * c),
+-- c in dataAgeC, where h is half the mean JC distance between their leaves.
+let dataAgeC = [0.8, 1.0, 1.3, 1.7]
+
+let evalPairData = lam pm. lam sw. lam lt. lam dmJ. lam nl. lam trees. lam ids. lam maxAge. lam p.
+  match p with (i, j) in
+  let a = get trees i in
+  let b = get trees j in
+  let ta = nodeTotal lt a in
+  let tb = nodeTotal lt b in
+  let hstar = mulf 0.5 (cladeDistIds dmJ nl (get ids i) (get ids j)) in
+  let floorAge = addf maxAge 1e-6 in
+  let ages = map (lam c. let h = mulf hstar c in if gtf h floorAge then h else floorAge) dataAgeC in
+  let age0 = head ages in
+  match mergeEval pm sw a b age0 ta tb with (m0, s0, t0) in
+  foldl
+    (lam acc. lam age.
+      match mergeEval pm sw a b age ta tb with (m, s, t) in
+      if gtf s acc.0 then (s, i, j, age, m, t) else acc)
+    (s0, i, j, age0, m0, t0)
+    (tail ages)
+
+-- exh = K: once the imagined forest has <= K roots, the rollout tries every
+-- merge order and keeps the best (at most 18 orders for K = 4). The greedy
+-- rollout alone can miss a completion whose first merge looks worse. Stored in
+-- a one-cell global, set once per run.
+let rolloutExh : ExtArr Int =
+  let t = extArrMakeUninit extArrKindInt 1 in extArrFill t 0; t
+
+-- Accumulated best log-likelihood gain over up to `depth` imagined merges.
+-- dmJ = [] uses the fixed lookDeltas, otherwise data-scaled ages.
+recursive let predictW = lam pm. lam sw. lam lt. lam dm. lam dmJ. lam nl. lam trees. lam ids.
+  lam maxAge. lam depth. lam m. lam acc.
+  let k = length trees in
+  if lti k 2 then acc else
+  if eqi depth 0 then acc else
+  let evalP = if null dmJ then evalPairBest pm sw lt trees maxAge
+              else evalPairData pm sw lt dmJ nl trees ids maxAge in
+  let step = lam best.
+    match best with (s, i, j, age, msg, tmsg) in
+    let parent = Node {age=age, msg=msg, left=get trees i, right=get trees j,
+                       lastWeight=tmsg} in
+    let nt = join [slice trees 0 i, slice trees (addi i 1) j,
+                   slice trees (addi j 1) k, [parent]] in
+    let nids = snoc (dropIdx2 ids i j k) (join [get ids i, get ids j]) in
+    predictW pm sw lt dm dmJ nl nt nids age (subi depth 1) m (addf acc s) in
+  let exhK = extArrGetExn rolloutExh 0 in
+  if and (gti exhK 0) (leqi k exhK) then
+    let ps = join (create (subi k 1) (lam i.
+               create (subi (subi k i) 1) (lam d. (i, addi (addi i d) 1)))) in
+    foldl (lam b. lam p. let v = step (evalP p) in if gtf v b then v else b)
+          (step (evalP (head ps))) (tail ps)
+  else
+  let ps = closestPairs dm nl ids k (maxi m 1) in
+  let first = evalP (head ps) in
+  let best = foldl
+    (lam bacc. lam p.
+      let cand = evalP p in
+      if gtf cand.0 bacc.0 then cand else bacc)
+    first (tail ps) in
+  step best
+end
+
+-- cache = 1. Particles are propagated one at a time, so one process-wide table
+-- serves them all. CorePPL does not allow refs or maps inside the model, so the
+-- table is open addressing over a float ExtArr; one slot is
+--   [roots n, prevPsi, maxAge, root-age sum, leaf a, leaf b, age bin, psi].
+-- Clones of one parent share (prevPsi, maxAge, root-age sum) bit for bit, and
+-- the ages are continuous draws, so different parents do not collide. The
+-- rollout starts from the new node at the bin's age maxAge + 3^bin, which makes
+-- psi a deterministic function of the particle's path; the estimator stays
+-- unbiased. A slot whose n differs from the current n is empty, so the table
+-- never needs clearing. If probing runs long, psi is computed uncached.
+let psiSlots = 131072
+let psiSlotSize = 8
+let psiProbeLimit = 64
+let psiBinRatio = 3.
+let psiTab : ExtArr Float =
+  let t = extArrMakeUninit extArrKindFloat64 (muli psiSlotSize psiSlots) in extArrFill t 0.; t
+
+let fracBits = lam x. lam scale.
+  let y = mulf x scale in floorfi (mulf (subf y (int2float (floorfi y))) 1048576.)
+
+let psiHash = lam prevPsi. lam maxAge. lam ageSum. lam a. lam b. lam bin.
+  let h = addi (addi (addi (muli (fracBits maxAge 1e6) 31) (muli (fracBits prevPsi 1.) 17))
+                     (addi (muli (fracBits ageSum 1e6) 13) (muli a 7919)))
+               (addi (muli b 104729) (muli bin 15485863)) in
+  modi (if lti h 0 then negi h else h) psiSlots
+
+let minLeafId = lam ids : [Int]. foldl mini (head ids) (tail ids)
+
+-- psi for a particle that merged roots lo < hi of `trees` at age `age`.
+let psiMemo = lam pm. lam sw. lam lt. lam dm. lam dmJ. lam nl. lam trees. lam ids. lam new_ids.
+  lam maxAge. lam age. lam prevPsi. lam n. lam lo. lam hi. lam nEff. lam m.
+  let a0 = minLeafId (get ids lo) in
+  let b0 = minLeafId (get ids hi) in
+  let a = int2float (mini a0 b0) in
+  let b = int2float (maxi a0 b0) in
+  let nf = int2float n in
+  let ageSum = foldl (lam acc. lam t. addf acc (getAge t)) 0. trees in
+  let bin = roundfi (divf (log (subf age maxAge)) (log psiBinRatio)) in
+  let binf = int2float bin in
+  let compute = lam.
+    let a2 = addf maxAge (exp (mulf binf (log psiBinRatio))) in
+    let l = get trees lo in
+    let r = get trees hi in
+    match mergeEval pm sw l r a2 (nodeTotal lt l) (nodeTotal lt r) with (msg, _, tmsg) in
+    let node = Node {age=a2, msg=msg, left=l, right=r, lastWeight=tmsg} in
+    let trees2 = join [slice trees 0 lo, slice trees (addi lo 1) hi,
+                       slice trees (addi hi 1) n, [node]] in
+    predictW pm sw lt dm dmJ nl trees2 new_ids a2 nEff m 0. in
+  let at = lam o. lam i. extArrGetExn psiTab (addi o i) in
+  recursive let probe = lam slot. lam tries.
+    if geqi tries psiProbeLimit then compute () else
+    let o = muli psiSlotSize slot in
+    if neqf (at o 0) nf then
+      let v = compute () in
+      iteri (lam i. lam x. extArrSetExn psiTab (addi o i) x)
+            [nf, prevPsi, maxAge, ageSum, a, b, binf, v];
+      v
+    else if and (and (and (eqf (at o 1) prevPsi) (eqf (at o 2) maxAge)) (eqf (at o 3) ageSum))
+                (and (and (eqf (at o 4) a) (eqf (at o 5) b)) (eqf (at o 6) binf)) then
+      at o 7
+    else probe (modi (addi slot 1) psiSlots) (addi tries 1)
+  in
+  probe (psiHash prevPsi maxAge ageSum (floorfi a) (floorfi b) bin) 0
+
+-- psi after merging roots lo < hi; new_trees/new_ids is the forest after it.
+let lookaheadPsi = lam pm. lam sw. lam lt. lam dm. lam dmJ. lam nl.
+  lam trees. lam ids. lam new_trees. lam new_ids.
+  lam maxAge. lam age. lam prevPsi. lam n. lam lo. lam hi. lam lookN. lam m. lam cache.
+  let nEff = mini lookN (subi n 2) in
+  if lti nEff 1 then 0.
+  else if eqi cache 1 then
+    psiMemo pm sw lt dm dmJ nl trees ids new_ids maxAge age prevPsi n lo hi nEff m
+  else predictW pm sw lt dm dmJ nl new_trees new_ids age nEff m 0.
+
+let writeStep = lam wc:WriteChannel. lam n. lam incrW. lam psi. lam applied.
+  fileWriteString wc (join ["[STEP] n=", int2string n,
+                            " raw=", float2string incrW,
+                            " psi=", float2string psi,
+                            " applied=", float2string applied, "\n"])
+
+recursive
+let clusterLookahead =
+  lam pm. lam sw. lam lt. lam dm. lam dmJ. lam nl. lam trees. lam ids. lam maxAge. lam n.
+  lam lookN. lam beta. lam m. lam cache. lam wc:WriteChannel. lam prevPsi.
+  if eqi n 1 then trees else
+  let pairs = pickpair n in
+  let t = assume (Exponential 10.) in
+  let leftChild  = get trees pairs.0 in
+  let rightChild = get trees pairs.1 in
+  let age = addf t maxAge in
+  match mergeEval pm sw leftChild rightChild age
+          (nodeTotal lt leftChild) (nodeTotal lt rightChild)
+    with (node_msg, incrW, node_total) in
+  -- The children leave the forest, so their messages are dropped.
+  let parent = Node {age=age, msg=node_msg, left=stripMsg leftChild, right=stripMsg rightChild,
+                     lastWeight=node_total} in
+  let lo = mini pairs.0 pairs.1 in
+  let hi = maxi pairs.0 pairs.1 in
+  let new_trees = join [slice trees 0 lo, slice trees (addi lo 1) hi,
+                        slice trees (addi hi 1) n, [parent]] in
+  let new_ids = join [slice ids 0 lo, slice ids (addi lo 1) hi, slice ids (addi hi 1) n,
+                      [join [get ids pairs.0, get ids pairs.1]]] in
+  let psi = lookaheadPsi pm sw lt dm dmJ nl trees ids new_trees new_ids
+                         maxAge age prevPsi n lo hi lookN m cache in
+  let applied = addf incrW (mulf beta (subf psi prevPsi)) in
+  writeStep wc n incrW psi applied;
+  weight applied;
+  resample;
+  clusterLookahead pm sw lt dm dmJ nl new_trees new_ids age (subi n 1) lookN beta m cache wc psi
+end
+
+-- dm: flattened leaf Hamming matrix (proportions); nl: number of leaves.
+let modelLookahead =
+  lam trees. lam q. lam dm. lam nl. lam lookN. lam beta. lam m. lam cache. lam ages. lam exh.
+  lam wc:WriteChannel. lam initWeight. lam lt:[Float]. lam sw:ExtArr Float.
+  let pm = transitionFun q in
+  let dmJ = if eqi ages 1 then map jcDist dm else [] in
+  extArrSetExn rolloutExh 0 exh;
+  weight initWeight;
+  clusterLookahead pm sw lt dm dmJ nl trees (map getLeafIds trees) 0.0 (length trees)
+                   lookN beta m cache wc 0.

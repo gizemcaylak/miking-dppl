@@ -1,0 +1,44 @@
+include "int.mc"
+include "seq.mc"
+include "matrix.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/dist-ext.mc"
+include "../../helper/helper.mc"
+include "../../helper/buildTree.mc"
+
+let slice = lam seq. lam beg. lam mend.
+    subsequence seq beg (subi mend beg)
+
+let pickpair = lam n.
+  let i = assume (UniformDiscrete 0 (subi n 1)) in
+  let j = assume (UniformDiscrete 0 (subi n 2)) in
+  if lti j i then (i,j) else (i,addi j 1)
+
+
+recursive
+let cluster = lam pm. lam sw. lam lt. lam trees. lam maxAge. lam seqLen. lam n.
+  if eqi n 1 then trees else
+  let pairs = pickpair n in
+  let leftChild = get trees pairs.0 in
+  let rightChild = get trees pairs.1 in
+  let t = assume (Exponential 10.) in
+  let age = addf t maxAge in
+  -- incrW = log-likelihood(node) - log-likelihood(left) - log-likelihood(right)
+  match mergeEval pm sw leftChild rightChild age (nodeTotal lt leftChild) (nodeTotal lt rightChild)
+    with (node_msg, incrW, node_total) in
+  -- Built before `resample` so the old forest is not captured by the
+  -- continuation; the children leave the forest, so their messages are dropped.
+  let parent = Node {age=age, msg = node_msg, left = stripMsg leftChild, right = stripMsg rightChild, lastWeight = node_total} in
+  let min = mini pairs.0 pairs.1 in
+  let max = maxi pairs.0 pairs.1 in
+  let new_trees = join ([slice trees 0 min, slice trees (addi min 1) max, slice trees (addi max 1) n, [parent]]) in
+  weight incrW;
+  resample;
+  cluster pm sw lt new_trees age seqLen (subi n 1)
+end
+
+let model = lam trees. lam seqLength. lam q. lam initWeight. lam lt:[Float]. lam sw:ExtArr Float.
+  let pm = transitionFun q in
+  weight initWeight;
+  cluster pm sw lt trees 0.0 seqLength (length trees)

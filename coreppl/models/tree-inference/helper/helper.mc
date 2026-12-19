@@ -1,3 +1,5 @@
+include "seq.mc"
+
 let sapply = lam x. lam f.
   map f x
 

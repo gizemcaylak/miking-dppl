@@ -1,0 +1,116 @@
+-- Rollout-lookahead SMC with a distance-informed pair proposal (the paper's
+-- method). The psi machinery is that of coalescent-original-lookahead.dppl;
+-- the difference is how a particle picks the pair it merges.
+--
+-- The pair is drawn from a categorical built from the current pairwise Hamming
+-- distances (pairCalcP, helper/pairdist.dppl), mixed with a uniform share eps:
+--   q = (1 - eps) p + eps / #pairs.
+-- The weight is corrected back to the uniform pair prior by log(U) - log q[idx],
+-- applied as `cancel (observe ...)` plus `weight logU`. The mixture bounds this
+-- correction by 1/eps; with eps = 0 a pair the distances rule out can receive
+-- an unbounded weight. The age increment is drawn from the Exponential(10)
+-- prior, so it needs no correction.
+
+include "ext/arr-ext.mc"
+include "string.mc"
+include "float.mc"
+include "ext/file-ext.mc"
+include "seq.mc"
+include "int.mc"
+include "../../helper/buildTree.mc"
+include "coalescent-original-lookahead.dppl"
+include "../../helper/pairdist.dppl"
+
+-- log of the JC pair likelihood up to a constant, raised to `sharp`, for a pair
+-- c sites apart out of L. c = 0 (identical sequences) takes the limit 0 of the
+-- first term, which would otherwise be 0 * -inf = NaN.
+let log1mexpLA = lam x. if ltf x 1e-6 then log x else log (subf 1. (exp (negf x)))
+let log1pLA = lam u. log (addf 1. u)
+let logProposeFunLA = lam sharp. lam seqLenF. lam c.
+  let x = mulf (divf 4. 3.) (divf c seqLenF) in
+  let termDiff = if eqf c 0. then 0.
+                 else mulf (mulf c sharp) (log1mexpLA x) in
+  let termSame = mulf (mulf (subf seqLenF c) sharp) (log1pLA (mulf 3. (exp (negf x)))) in
+  addf termDiff termSame
+
+-- Draw the pair, correct to the uniform prior, and update the partitions and
+-- the distance matrix (WPGMA) for the merged forest.
+let proposeDistPair = lam d. lam partitions. lam f. lam n. lam eps.
+  match pairCalcP partitions n d f with (idxPairs, pairSets, p) in
+  let u = divf 1. (int2float (length p)) in
+  let q =
+    if gtf eps 0. then
+      map (lam pi. addf (mulf (subf 1. eps) pi) (mulf eps u)) p
+    else p in
+  let pairU = assume (TreeInferenceCategorical q pairSets) in
+  cancel (observe pairU (TreeInferenceCategorical q pairSets));
+  weight (log u);
+  let idx = indexOfUnion pairSets pairU in
+  let idxPair = get idxPairs idx in
+  let i = idxPair.0 in
+  let j = idxPair.1 in
+  let lo = mini i j in
+  let hi = maxi i j in
+  let partitionsNew =
+    join ([ slice partitions 0 lo,
+            slice partitions (addi lo 1) hi,
+            slice partitions (addi hi 1) n,
+            [partUnion (get partitions i) (get partitions j)] ]) in
+  (idxPair, partitionsNew, newDistanceMatrix n d idxPair)
+
+recursive
+let clusterLookaheadDistPair =
+  lam pm. lam sw. lam lt. lam dm. lam dmJ. lam nl. lam trees. lam ids. lam partitions. lam d.
+  lam maxAge. lam seqLen. lam n.
+  lam lookN. lam beta. lam m. lam eps. lam cache.
+  lam wc:WriteChannel. lam prevPsi.
+  if eqi n 1 then trees else
+  let seqLenF = int2float seqLen in
+  -- Proposal sharpness: 1 / SD of the current pairwise distances (4/L if they
+  -- are all equal).
+  let dVals = flattenSymmetricFlatArr n d (lam x. x) in
+  let dMean = divf (foldl (lam a. lam v. addf a v.1) 0.0 dVals)
+                   (int2float (length dVals)) in
+  let dVar = divf (foldl (lam a. lam v.
+                     addf a (mulf (subf v.1 dMean) (subf v.1 dMean))) 0.0 dVals)
+                  (int2float (length dVals)) in
+  let sharp = if gtf dVar 1e-10 then divf 1.0 (sqrt dVar) else divf 4.0 seqLenF in
+  let logf2 = logProposeFunLA sharp seqLenF in
+  match proposeDistPair d partitions logf2 n eps with (pairs, newPartitions, dNew) in
+  let t = assume (Exponential 10.) in
+  let leftChild  = get trees pairs.0 in
+  let rightChild = get trees pairs.1 in
+  let age = addf t maxAge in
+  match mergeEval pm sw leftChild rightChild age
+          (nodeTotal lt leftChild) (nodeTotal lt rightChild)
+    with (node_msg, incrW, node_total) in
+  let parent = Node {age=age, msg=node_msg, left=stripMsg leftChild, right=stripMsg rightChild,
+                     lastWeight=node_total} in
+  let lo = mini pairs.0 pairs.1 in
+  let hi = maxi pairs.0 pairs.1 in
+  let new_trees = join [slice trees 0 lo, slice trees (addi lo 1) hi,
+                        slice trees (addi hi 1) n, [parent]] in
+  let new_ids = join [slice ids 0 lo, slice ids (addi lo 1) hi, slice ids (addi hi 1) n,
+                      [join [get ids pairs.0, get ids pairs.1]]] in
+  let psi = lookaheadPsi pm sw lt dm dmJ nl trees ids new_trees new_ids
+                         maxAge age prevPsi n lo hi lookN m cache in
+  let applied = addf incrW (mulf beta (subf psi prevPsi)) in
+  writeStep wc n incrW psi applied;
+  weight applied;
+  resample;
+  clusterLookaheadDistPair pm sw lt dm dmJ nl new_trees new_ids newPartitions dNew
+                           age seqLen (subi n 1) lookN beta m eps cache wc psi
+end
+
+-- partitions/dFlat: leaf partitions and flattened Hamming-count matrix for the
+-- pair proposal; dm/nl: leaf Hamming proportions for the rollout.
+let modelLookaheadDistPair =
+  lam trees. lam seqLength. lam q. lam dm. lam nl. lam lookN. lam beta. lam m. lam eps.
+  lam cache. lam ages. lam exh. lam wc:WriteChannel. lam initWeight. lam lt:[Float].
+  lam sw:ExtArr Float. lam partitions. lam dFlat.
+  let pm = transitionFun q in
+  let dmJ = if eqi ages 1 then map jcDist dm else [] in
+  extArrSetExn rolloutExh 0 exh;
+  weight initWeight;
+  clusterLookaheadDistPair pm sw lt dm dmJ nl trees (map getLeafIds trees) partitions dFlat
+                           0.0 seqLength (length trees) lookN beta m eps cache wc 0.
