@@ -1,0 +1,84 @@
+-- Plain SMC on primates with a per-particle weight trace, for the challenge
+-- figures. Each step writes "[STEP] n=<roots> incr=<w>" for every particle
+-- before resampling and "[POST] n=<roots> incr=<w>" for every survivor after.
+--
+-- stdin: "N:steps-file:history". An empty history is the free sampler
+-- (uniform pair, as coalescent-original.dppl); otherwise the merge order is
+-- fixed to "x1,y1;x2,y2;...", merging the subtrees that hold leaves x and y,
+-- and only the ages are sampled.
+include "int.mc"
+include "basic-types.mc"
+include "string.mc"
+include "seq.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/file-ext.mc"
+include "../../data/primates_smc.mc"
+include "../../helper/buildTree.mc"
+
+let holder = lam trees. lam x.
+  recursive let go = lam i.
+    if eqi i (length trees) then error "holder: leaf not found"
+    else if any (eqi x) (getLeafIds (get trees i)) then i else go (addi i 1)
+  in go 0
+
+let pickpair = lam n.
+  let i = assume (UniformDiscrete 0 (subi n 1)) in
+  let j = assume (UniformDiscrete 0 (subi n 2)) in
+  if lti j i then (i, j) else (i, addi j 1)
+
+let line = lam tag. lam n. lam w.
+  join ["[", tag, "] n=", int2string n, " incr=", float2string w, "\n"]
+
+recursive
+let cluster = lam pm. lam sw. lam lt. lam trees. lam maxAge. lam order. lam wc:WriteChannel.
+  let n = length trees in
+  if eqi n 1 then trees else
+  match
+    (match order with [(x, y)] ++ rest then ((holder trees x, holder trees y), rest)
+     else (pickpair n, []))
+    with ((i, j), rest) in
+  let t = assume (Exponential 10.) in
+  let lo = mini i j in
+  let hi = maxi i j in
+  let leftChild = get trees i in
+  let rightChild = get trees j in
+  let age = addf t maxAge in
+  match mergeEval pm sw leftChild rightChild age (nodeTotal lt leftChild) (nodeTotal lt rightChild)
+    with (node_msg, incrW, node_total) in
+  let parent = Node {age=age, msg=node_msg, left=stripMsg leftChild, right=stripMsg rightChild,
+                     lastWeight=node_total} in
+  let new_trees = join [subsequence trees 0 lo, subsequence trees (addi lo 1) (subi hi (addi lo 1)),
+                        subsequence trees (addi hi 1) (subi n (addi hi 1)), [parent]] in
+  fileWriteString wc (line "STEP" n incrW);
+  weight incrW;
+  resample;
+  fileWriteString wc (line "POST" n incrW);
+  cluster pm sw lt new_trees age rest wc
+end
+
+mexpr
+let q = [negf 1., divf 1. 3., divf 1. 3., divf 1. 3.,
+ divf 1. 3., negf 1., divf 1. 3., divf 1. 3.,
+ divf 1. 3., divf 1. 3., negf 1., divf 1. 3.,
+ divf 1. 3., divf 1. 3., divf 1. 3., negf 1.] in
+let q:Mat Float = matFromArrExn 4 4 (extArrOfSeq extArrKindFloat64 q) in
+let trees:[Tree] = buildForest data [] 0 (length data) seqLength in
+let siteWeightsF : [Float] = create seqLength (lam. 1.) in
+let siteWeights : ExtArr Float = extArrOfSeq extArrKindFloat64 siteWeightsF in
+let initWeight =
+  foldl (lam acc. lam l.
+    foldl (lam acc. lam s. if eqi s 4 then acc else addf acc (log 0.25)) acc l) 0. data in
+let leafTotals : [Float] = map (lam t. total_loglikes_w (getMsg t) siteWeightsF) trees in
+match fileReadLine fileStdin with Some info in
+match strSplit ":" info with [p, filenameSteps, spec] in
+let order = if null spec then [] else
+  map (lam s. match strSplit "," s with [a, b] in (string2int a, string2int b))
+      (strSplit ";" spec) in
+match fileWriteOpen filenameSteps with Some wc in
+let model = lam. (let pm = transitionFun q in weight initWeight;
+                  cluster pm siteWeights leafTotals trees 0.0 order wc) in
+let dist = infer (BPF {particles = floorfi (string2float p), cps="partial"}) model in
+fileWriteFlush wc;
+fileWriteClose wc;
+print (join [float2string (distEmpiricalNormConst dist), "\n"])

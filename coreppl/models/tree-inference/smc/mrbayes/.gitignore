@@ -1,0 +1,7 @@
+*.ckp
+*.ckp~
+*.lstat
+*.mcmc
+*.pstat
+*.run*
+*.ss

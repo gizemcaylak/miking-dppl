@@ -1,0 +1,43 @@
+#NEXUS
+[ID: 5320978789]
+begin taxa;
+	dimensions ntax=12;
+	taxlabels
+		Tarsius
+		Lemur
+		Homo
+		Pan
+		Gorilla
+		Pongo
+		Hylobates
+		M_fuscata
+		M_mulatta
+		M_fascicularis
+		M_sylvanus
+		Saimiri
+		;
+end;
+begin trees;
+	translate
+		1	Tarsius,
+		2	Lemur,
+		3	Homo,
+		4	Pan,
+		5	Gorilla,
+		6	Pongo,
+		7	Hylobates,
+		8	M_fuscata,
+		9	M_mulatta,
+		10	M_fascicularis,
+		11	M_sylvanus,
+		12	Saimiri
+		;
+   [Note: This tree contains information on the topology, 
+          branch lengths (if present), and the probability
+          of the partition indicated by the branch.]
+   tree con_50_majrule = ((1:1.542011e-01,2:1.542011e-01)1.000:7.315950e-02,((((((3:4.278140e-02,4:4.278140e-02)0.998:1.595929e-02,5:5.874069e-02)1.000:3.967772e-02,6:9.841841e-02)1.000:2.367222e-02,7:1.220906e-01)1.000:5.396265e-02,(((8:1.782815e-02,9:1.782815e-02)1.000:2.743870e-02,10:4.526685e-02)1.000:2.395924e-02,11:6.922609e-02)1.000:1.068272e-01)1.000:3.566276e-02,12:2.117160e-01)0.737:1.564456e-02);
+
+   [Note: This tree contains information only on the topology
+          and branch lengths (median of the posterior probability density).]
+   tree con_50_majrule = ((1:1.542011e-01,2:1.542011e-01):7.315950e-02,((((((3:4.278140e-02,4:4.278140e-02):1.595929e-02,5:5.874069e-02):3.967772e-02,6:9.841841e-02):2.367222e-02,7:1.220906e-01):5.396265e-02,(((8:1.782815e-02,9:1.782815e-02):2.743870e-02,10:4.526685e-02):2.395924e-02,11:6.922609e-02):1.068272e-01):3.566276e-02,12:2.117160e-01):1.564456e-02);
+end;

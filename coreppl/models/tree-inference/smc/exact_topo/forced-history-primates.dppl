@@ -1,0 +1,79 @@
+-- The coalescent model of coalescent-original.dppl with the merge order fixed: a
+-- ranked history h is given, and SMC samples only the 11 ages. Each step still
+-- applies the pair prior 1/C(k,2), so Z-hat estimates p(D, h) and, summed over
+-- the rankings of a topology T, p(D, T). Used to get the exact topology posterior
+-- that the free samplers should reproduce (exact_topo/run_exact_topo.py).
+--
+-- stdin: one history per line, "N:x1,y1;x2,y2;...": merge the subtree holding
+-- leaf x with the subtree holding leaf y. Prints one log Z-hat per line.
+include "int.mc"
+include "basic-types.mc"
+include "string.mc"
+include "seq.mc"
+include "ext/arr-ext.mc"
+include "ext/mat-ext.mc"
+include "ext/file-ext.mc"
+include "../../data/primates_smc.mc"
+include "../../helper/buildTree.mc"
+
+recursive let leafIds = lam t.
+  match t with Leaf l then [l.id]
+  else match t with Node nd then concat (leafIds nd.left) (leafIds nd.right)
+  else never
+end
+
+let holder = lam trees. lam x.
+  recursive let go = lam i.
+    if eqi i (length trees) then error "holder: leaf not found"
+    else if any (eqi x) (leafIds (get trees i)) then i else go (addi i 1)
+  in go 0
+
+recursive
+let clusterH = lam pm. lam sw. lam lt. lam trees. lam maxAge. lam order.
+  let n = length trees in
+  if eqi n 1 then trees else
+  match order with [(x, y)] ++ rest in
+  let i = holder trees x in
+  let j = holder trees y in
+  let lo = mini i j in
+  let hi = maxi i j in
+  let leftChild = get trees lo in
+  let rightChild = get trees hi in
+  let t = assume (Exponential 10.) in
+  let age = addf t maxAge in
+  match mergeEval pm sw leftChild rightChild age (nodeTotal lt leftChild) (nodeTotal lt rightChild)
+    with (node_msg, incrW, node_total) in
+  let parent = Node {age=age, msg = node_msg, left = stripMsg leftChild, right = stripMsg rightChild, lastWeight = node_total} in
+  let new_trees = join [subsequence trees 0 lo, subsequence trees (addi lo 1) (subi hi (addi lo 1)),
+                        subsequence trees (addi hi 1) (subi n (addi hi 1)), [parent]] in
+  -- the pair prior 1/C(n,2) of the free model, so that Z-hat is p(D, h)
+  weight (subf incrW (log (int2float (divi (muli n (subi n 1)) 2))));
+  resample;
+  clusterH pm sw lt new_trees age rest
+end
+
+mexpr
+let q = [negf 1., divf 1. 3., divf 1. 3., divf 1. 3.,
+ divf 1. 3., negf 1., divf 1. 3., divf 1. 3.,
+ divf 1. 3., divf 1. 3.,negf 1., divf 1. 3.,
+ divf 1. 3., divf 1. 3., divf 1. 3., negf 1.] in
+let q:Mat Float = matFromArrExn 4 4 (extArrOfSeq extArrKindFloat64 q) in
+let trees:[Tree] = buildForest data [] 0 (length data) seqLength in
+let siteWeightsF : [Float] = create seqLength (lam. 1.) in
+let siteWeights : ExtArr Float = extArrOfSeq extArrKindFloat64 siteWeightsF in
+let initWeight =
+  foldl (lam acc. lam l.
+    foldl (lam acc. lam s. if eqi s 4 then acc else addf acc (log 0.25)) acc l) 0. data in
+let leafTotals : [Float] = map (lam t. total_loglikes_w (getMsg t) siteWeightsF) trees in
+recursive let loop = lam u.
+  match fileReadLine fileStdin with Some line then
+    match strSplit ":" line with [p, spec] in
+    let order = map (lam s. match strSplit "," s with [a, b] in (string2int a, string2int b))
+                    (strSplit ";" spec) in
+    let modelH = lam. (let pm = transitionFun q in weight initWeight; clusterH pm siteWeights leafTotals trees 0.0 order) in
+    let dist = infer (BPF {particles = floorfi (string2float p), cps="partial"}) modelH in
+    print (join [float2string (distEmpiricalNormConst dist), "\n"]);
+    flushStdout ();
+    loop ()
+  else ()
+in loop ()
