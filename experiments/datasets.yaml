@@ -1,0 +1,97 @@
+# Datasets available to the benchmark generator and runners.
+#
+# reference: MrBayes stepping-stone log Z (mean and SD over replicates).
+#
+# treeagepr encodes a root age of Erlang(n-1, rate 10), matching the
+# `Exponential 10.` increments in the models: gamma((n-1)/10, sqrt(n-1)/10).
+
+datasets:
+  - name: primates
+    data_mc: primates_smc.mc
+    distance_mc: distance_primates.mc
+    ntax: 12
+    nchar: 898
+    treeagepr: "gamma(1.1,0.3316625)"
+    note: 12 primates
+    reference: {ss_logz: null, ss_logz_sd: null}
+
+  - name: myopic_toy
+    data_mc: myopic_toy.mc
+    distance_mc: distance_myopic_toy.mc
+    ntax: 6
+    nchar: 600
+    treeagepr: "gamma(0.5,0.2236068)"
+    note: six-taxon myopic toy; small enough for the exact topology posterior
+    reference: {ss_logz: null, ss_logz_sd: null}
+
+  - name: data27_1949
+    data_mc: lakner/data27_1949.mc
+    distance_mc: lakner/distance_data27_1949.mc
+    ntax: 27
+    nchar: 1949
+    treeagepr: "gamma(2.6,0.509902)"
+    note: Lakner benchmark
+    reference: {ss_logz: -7161.63, ss_logz_sd: 1.4616}
+
+  - name: data29_2520
+    data_mc: lakner/data29_2520.mc
+    distance_mc: lakner/distance_data29_2520.mc
+    ntax: 29
+    nchar: 2520
+    treeagepr: "gamma(2.8,0.5291503)"
+    note: Lakner benchmark
+    reference: {ss_logz: -26575.816, ss_logz_sd: 1.4052}
+
+  - name: data36_1812
+    data_mc: lakner/data36_1812.mc
+    distance_mc: lakner/distance_data36_1812.mc
+    ntax: 36
+    nchar: 1812
+    treeagepr: "gamma(3.5,0.591608)"
+    note: Lakner benchmark
+    reference: {ss_logz: -33812.368, ss_logz_sd: 1.6969}
+
+  - name: data41_1137
+    data_mc: lakner/data41_1137.mc
+    distance_mc: lakner/distance_data41_1137.mc
+    ntax: 41
+    nchar: 1137
+    treeagepr: "gamma(4,0.6324555)"
+    note: Lakner benchmark
+    reference: {ss_logz: -13546.792, ss_logz_sd: 1.508}
+
+  - name: data50_1133
+    data_mc: lakner/data50_1133.mc
+    distance_mc: lakner/distance_data50_1133.mc
+    ntax: 50
+    nchar: 1133
+    treeagepr: "gamma(4.9,0.7)"
+    note: Lakner benchmark
+    reference: {ss_logz: -6818.048, ss_logz_sd: 2.0802}
+
+  - name: data50_378
+    data_mc: lakner/data50_378.mc
+    distance_mc: lakner/distance_data50_378.mc
+    ntax: 50
+    nchar: 378
+    treeagepr: "gamma(4.9,0.7)"
+    note: Lakner benchmark
+    reference: {ss_logz: -8329.25, ss_logz_sd: 0.0}
+
+  - name: data59_1824
+    data_mc: lakner/data59_1824.mc
+    distance_mc: lakner/distance_data59_1824.mc
+    ntax: 59
+    nchar: 1824
+    treeagepr: "gamma(5.8,0.7615773)"
+    note: Lakner benchmark
+    reference: {ss_logz: -37429.992, ss_logz_sd: 3.6795}
+
+  - name: data64_1008
+    data_mc: lakner/data64_1008.mc
+    distance_mc: lakner/distance_data64_1008.mc
+    ntax: 64
+    nchar: 1008
+    treeagepr: "gamma(6.3,0.7937254)"
+    note: Lakner benchmark
+    reference: {ss_logz: -8772.744, ss_logz_sd: 1.9887}

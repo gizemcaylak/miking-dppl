@@ -1,0 +1,45 @@
+# MrBayes reference values. ss_logz is the stepping-stone marginal likelihood
+# (mean and SD over ss_reps replicates) that the SMC log Z estimates are compared
+# against; posterior samples and clade support come from the MCMC run.
+# tools/run_mrbayes.py writes the Lakner entries; its runs go to
+# smc/results/mrbayes/<dataset>/{ss,mcmc}.
+
+primates:
+  mcmc_run: coreppl/models/tree-inference/smc/mrbayes
+  ss_logz: -6485.59
+  ss_logz_sd: 0.31
+  ss_reps: 30
+
+data27_1949:
+  mcmc_run: coreppl/models/tree-inference/smc/results/mrbayes/data27_1949/mcmc
+  ss_logz: -7161.63
+  ss_logz_sd: 1.4616
+  ss_reps: 5
+data29_2520:
+  ss_logz: -26575.816
+  ss_logz_sd: 1.4052
+  ss_reps: 5
+data36_1812:
+  ss_logz: -33812.368
+  ss_logz_sd: 1.6969
+  ss_reps: 5
+data41_1137:
+  ss_logz: -13546.792
+  ss_logz_sd: 1.508
+  ss_reps: 5
+data50_1133:
+  ss_logz: -6818.048
+  ss_logz_sd: 2.0802
+  ss_reps: 5
+data50_378:
+  ss_logz: -8329.25
+  ss_logz_sd: 0.0
+  ss_reps: 1
+data59_1824:
+  ss_logz: -37429.992
+  ss_logz_sd: 3.6795
+  ss_reps: 5
+data64_1008:
+  ss_logz: -8772.744
+  ss_logz_sd: 1.9887
+  ss_reps: 5

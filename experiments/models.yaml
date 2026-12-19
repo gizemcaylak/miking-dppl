@@ -1,0 +1,43 @@
+# Benchmark drivers. Each entry renders
+# coreppl/models/tree-inference/smc/benchmarks/<name>-<dataset>.dppl from
+# tools/templates/<template>.dppl.tmpl (see tools/gen_benchmarks.py).
+# The `lookahead` block holds the defaults run_grid.py passes on stdin; override
+# them per sweep with `run_grid.py --set key=value`.
+
+models:
+  # Plain bootstrap SMC: uniform pair, Exponential(10) age.
+  - name: coalescent-original
+    template: coalescent-original
+    needs_distance: false
+
+  # Distance-informed pair proposal, no lookahead.
+  - name: coalescent-original-dist
+    template: coalescent-original-dist
+    needs_distance: true
+
+  # Rollout lookahead with the uniform pair proposal.
+  - name: coalescent-original-lookahead
+    template: coalescent-original-lookahead
+    needs_distance: false
+    stdin: "K:lookN:beta:m:cache:ages:exh:steps:tl:sp"
+    lookahead:
+      lookN: 3    # rollout horizon in merges (99 = to the root)
+      beta: 1.0   # weight on the prediction
+      m: 3        # closest pairs scored per imagined merge
+      cache: 0    # 1 = share psi across particles from the same parent (age binned)
+      ages: 0     # 1 = rollout ages scaled to the JC distance instead of fixed steps
+      exh: 4      # enumerate every merge order once <= exh roots remain (0 = greedy)
+
+  # Rollout lookahead with the distance-informed pair proposal (the method).
+  - name: coalescent-original-lookahead-distpair
+    template: coalescent-original-lookahead-distpair
+    needs_distance: true
+    stdin: "K:lookN:beta:m:eps:cache:ages:exh:steps:tl:sp"
+    lookahead:
+      lookN: 3
+      beta: 1.0
+      m: 3
+      eps: 0.1    # uniform share of the pair proposal
+      cache: 0
+      ages: 0
+      exh: 4
