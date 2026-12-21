@@ -591,7 +591,7 @@ def tab_logz(mb, data):
     tex += ['\\midrule', 'MrBayes (stepping-stone) & \\multicolumn{%d}{c}{%s} & \\\\' % (len(ns), ref)]
     ex = exact_posterior(mb)
     if ex:                               # sum over the ranked histories of T1-T3 (exact_topo/)
-        tex.append('Exact ($T_1$--$T_%d$) & \\multicolumn{%d}{c}{%s (%.2f)} & \\\\'
+        tex.append('Enumerated histories ($T_1$--$T_%d$) & \\multicolumn{%d}{c}{%s (%.2f)} & \\\\'
                    % (len(ex['topos']), len(ns), fmt(ex['logz'], 2), ex['logz_sd']))
     tex += ['\\bottomrule', '\\end{tabular}', '']
     _write('results_logz_table.tex', '\n'.join(tex))
@@ -600,7 +600,7 @@ def tab_logz(mb, data):
 # ----------------------------------------------------------------------------- Tab. R1
 
 def _exact_logz_sd(r, nboot=2000):
-    """Monte Carlo SD of log p(D) summed over the exact topologies: bootstrap over the
+    """Monte Carlo SD of log p(D) summed over the enumerated topologies: bootstrap over the
     repeats of each refined history (as refine_exact_topo.py does for the posterior)."""
     rng = np.random.default_rng(0)
     out = []
@@ -617,7 +617,7 @@ def _exact_logz_sd(r, nboot=2000):
 
 
 def exact_posterior(mb):
-    """Exact posterior of the top MrBayes topologies (exact_topo/refine_exact_topo.py):
+    """Posterior of the top MrBayes topologies from enumerating their ranked histories (exact_topo/):
     {'topos': {topology: p}, 'sd': {topology: Monte Carlo SD}}, or None if not computed."""
     for path in (os.path.join(RESULTS, 'exact', 'results_refined_N30000.json'),
                  os.path.join(SCRIPT_DIR, 'exact_topo', 'results_refined_N30000.json')):
@@ -642,7 +642,7 @@ def tab_topologies(mb, smc, names):
     tl = frozenset(i for i, n in names.items() if n in ('Tarsius', 'Lemur'))
     majority = [c for c, p in mb['clades'].items() if p > 0.5]
 
-    # Reference for TV: the exact posterior of the top MrBayes topologies (exact_topo/),
+    # Reference for TV: the enumerated-history posterior of the top MrBayes topologies (exact_topo/),
     # or MrBayes itself if that has not been computed.
     ex = exact_posterior(mb)
     ref = ex['topos'] if ex else mb['topos']
@@ -672,14 +672,14 @@ def tab_topologies(mb, smc, names):
                 exact_clades[c] += p
         cells = ['%.2f (%s)' % (ex['topos'][t], '$<$0.01' if ex['sd'][t] < 0.005 else '%.2f' % ex['sd'][t])
                  if t in ex['topos'] else '0.00' for _, t in cols]
-        rows.append(['Exact (top %d MrBayes topologies)' % len(ex['topos'])] + cells +
+        rows.append(['Enumerated histories ($T_1$--$T_%d$)' % len(ex['topos'])] + cells +
                     ['%.2f' % exact_clades.get(tl, 0.0), '0.00',
                      '%d/%d' % (sum(exact_clades.get(c, 0) > 0.5 for c in majority), len(majority))])
     rows.append(row('MrBayes', mb['topos'], mb['clades'], mb['topo_runs'], mcmc=True))
     for model, label, _ in METHODS:
         s = smc[model]
         rows.append(row(label, s['topos'], s['clades'], s['topo_runs']))
-    head = ['method'] + [c for c, _ in cols] + ['Tarsius+Lemur', 'TV to exact' if ex else 'TV', 'clades']
+    head = ['method'] + [c for c, _ in cols] + ['Tarsius+Lemur', 'TV to enum.' if ex else 'TV', 'clades']
 
     print('\nTab. R1  topologies at N = %d (pooled over runs; (SD over runs))' % N_MAIN)
     for c, t in cols:
